@@ -89,8 +89,9 @@
         }
       },
       "eas": {
-        
+        "projectId": "6dbcfa24-f26b-4ace-9bb6-21addb2298d4"
       }
-    }
+    },
+    "owner": "rewind212"
   }
 }
