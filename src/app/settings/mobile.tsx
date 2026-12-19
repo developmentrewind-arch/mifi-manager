@@ -23,6 +23,27 @@ import { space, useColors } from '@/theme';
 const SIM_SWITCH_MS = 20000;
 const DIAGNOSTICS_INTERVAL_MS = 15000;
 
+function networkDiagnosis(status: { carrier: string; internetState: string; simCardState: string }) {
+  if (status.simCardState === 'invalid') {
+    return { label: 'SIM not detected', needsRecovery: true };
+  }
+
+  const carrier = status.carrier.trim();
+  const carrierUnavailable =
+    /^(emergency(?: calls only)?|no service|no network|network unavailable|unknown)$/i.test(
+      carrier
+    );
+
+  if (carrierUnavailable || status.internetState !== 'connected') {
+    return {
+      label: carrier || 'No mobile network',
+      needsRecovery: true,
+    };
+  }
+
+  return { label: 'Registered', needsRecovery: false };
+}
+
 async function loadMobile() {
   const config = await api.config();
   const mode = await api.networkMode();
@@ -31,8 +52,9 @@ async function loadMobile() {
   const status = await api.allStatus();
   const overview = await api.overview();
   const detected = status.simCardState !== 'invalid';
+  const network = networkDiagnosis(status);
   const simHistory = await recordSimReading(detected, status.carrier ?? '');
-  return { config, mode, sim, usb, status, overview, detected, simHistory };
+  return { config, mode, sim, usb, status, overview, detected, network, simHistory };
 }
 
 export default function MobileScreen() {
@@ -143,6 +165,7 @@ export default function MobileScreen() {
           <Row label="SIM status" value={data?.detected ? 'Detected' : 'Not detected'} />
           <Row label="Router-reported state" value={data?.status.simCardState} />
           <Row label="Operator" value={data?.status.carrier} />
+          <Row label="Network status" value={data?.network.label} />
           <Row label="IMSI" value={data?.status.imsi || data?.overview.IMSI} />
           <Row label="ICCID" value={data?.overview.ICCID} />
           <Row label="Hardware" value={data?.overview.HWVER} />
@@ -150,11 +173,14 @@ export default function MobileScreen() {
           <Row label="Active slot" value={`SIM ${(data?.sim.simcurrent ?? 0) + 1}`} last />
         </Card>
 
-        {data?.detected === false ? (
+        {data?.network.needsRecovery ? (
           <Notice tone="warn">
-            The router reports no SIM. If it has another slot, try switching to it below; otherwise
-            try another network mode. These settings cannot fix a damaged SIM, slot, modem, or
-            incompatible firmware.
+            {`${
+              data.detected
+                ? 'The SIM is detected, but the router is not registered for mobile service.'
+                : 'The router reports no SIM.'
+            } If it has another slot, try switching to it below; otherwise try another network mode.
+            These settings cannot fix a damaged SIM, slot, modem, or incompatible firmware.`}
           </Notice>
         ) : null}
 
@@ -227,7 +253,7 @@ export default function MobileScreen() {
           </Card>
         ) : null}
 
-        {data?.detected === false ? (
+        {data?.network.needsRecovery ? (
           <Card style={{ gap: space.md }}>
             <Text style={{ color: c.text, fontSize: 16, fontWeight: '600' }}>Recovery order</Text>
             <Text style={{ color: c.sub, fontSize: 13, lineHeight: 19 }}>
