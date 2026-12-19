@@ -73,7 +73,7 @@ jobs:
         run: npm ci
 
       - name: Create or link the Expo project
-        run: eas init --non-interactive
+        run: eas init --account rewind212 --non-interactive
 
       - name: Save the Expo project link
         run: |
