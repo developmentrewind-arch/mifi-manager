@@ -643,8 +643,8 @@ export function AboutView({ onBack }: { onBack: () => void }) {
       <Card className="flex flex-col gap-4">
         <p className="text-[15px] leading-relaxed" style={{ color: c.text }}>
           {APP_NAME} is a clean console for managing 4G MiFi pocket hotspots (HMIFI_X8S1U1W1 / M6),
-          remixed with the M6 Auto-APN &amp; Modem Diagnostic Studio for PLMN-aware APN matching,
-          live RF diagnostics, and interactive simulation.
+          remixed with the M6 Auto-APN &amp; Modem Diagnostic Studio for PLMN-aware APN matching and
+          live RF diagnostics.
         </p>
         <div className="flex flex-col gap-3">
           {HIGHLIGHTS.map((item) => (

@@ -64,7 +64,7 @@ export function SettingsView({ onNavigate }: { onNavigate: (route: string) => vo
   return (
     <Screen
       title="Settings"
-      subtitle={`${auth.username} · ${auth.host} (${auth.mode === 'simulator' ? 'M6 Simulator' : 'Live HTTP'})`}
+      subtitle={`${auth.username} · ${auth.host}`}
     >
       <SectionLabel>M6 Studio &amp; Diagnostics</SectionLabel>
       <ListCard>

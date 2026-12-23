@@ -1,18 +1,16 @@
-import { handleSimulatedCommand } from './simulator';
-
 /**
- * Low-level client for the hotspot's JSON API (`http://<host>/himiapi/json`),
- * adapted for web browsers with both Direct Router HTTP and Virtual M6 Simulator modes.
+ * Low-level client for the hotspot's JSON API (`http://<host>/himiapi/json`).
+ *
+ * Every command is a POST with `{ cmdid, ...args, sessionId }`.
+ * The router's web server handles one request at a time, so calls are strictly serialised.
  */
 
 export const DEFAULT_HOST = '192.168.100.1';
 
 const AUTH_KEY = 'mifi_auth';
 const SESSION_KEY = 'mifi_session';
-const REQUEST_GAP_MS = 120;
+const REQUEST_GAP_MS = 150;
 const DEFAULT_TIMEOUT_MS = 8000;
-
-export type ConnectionMode = 'simulator' | 'direct';
 
 export type RouterErrorKind =
   | 'network'
@@ -35,7 +33,6 @@ export interface Credentials {
   host: string;
   username: string;
   password: string;
-  mode?: ConnectionMode;
 }
 
 export interface StoredAuth {
@@ -43,14 +40,12 @@ export interface StoredAuth {
   username: string;
   password?: string;
   remember: boolean;
-  mode: ConnectionMode;
 }
 
 export interface ApiTraceEntry {
   id: number;
   timestamp: number;
   cmdid: string;
-  mode: ConnectionMode;
   durationMs: number;
   reply: string;
   requestPayload: Record<string, unknown>;
@@ -111,60 +106,96 @@ export function normalizeHost(input: string): string {
   return host || DEFAULT_HOST;
 }
 
+function isCapacitorNative(): boolean {
+  if (typeof window === 'undefined') return false;
+  const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
+  return Boolean(cap?.isNativePlatform?.());
+}
+
+function isLocalDevServer(): boolean {
+  if (typeof window === 'undefined') return false;
+  const { hostname, protocol } = window.location;
+  return (
+    protocol === 'http:' &&
+    (hostname === 'localhost' || hostname === '127.0.0.1' || hostname.startsWith('192.168.'))
+  );
+}
+
 async function post(
   host: string,
   body: Record<string, unknown>,
   sessionId: string,
-  timeoutMs: number,
-  mode: ConnectionMode
+  timeoutMs: number
 ): Promise<ApiResponse> {
   const started = performance.now();
   const cmdid = String(body.cmdid ?? '');
-
-  if (mode === 'simulator') {
-    const res = await handleSimulatedCommand(body, sessionId);
-    recordTrace({
-      timestamp: Date.now(),
-      cmdid,
-      mode,
-      durationMs: Math.round(performance.now() - started),
-      reply: String(res.reply ?? 'unknown'),
-      requestPayload: { ...body, sessionId: sessionId ? '***' : '' },
-      responsePayload: res,
-    });
-    return res;
-  }
-
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   let text: string;
+
+  const payload = JSON.stringify({ ...body, sessionId });
+
   try {
-    const res = await fetch(`http://${host}/himiapi/json`, {
-      method: 'POST',
-      headers: {
-        Accept: 'application/json, text/plain, */*',
-        'Content-Type': 'application/json;charset=UTF-8',
-        Authorization: sessionId,
-      },
-      body: JSON.stringify({ ...body, sessionId }),
-      signal: controller.signal,
-    });
+    let res: Response;
+    if (!isCapacitorNative() && isLocalDevServer()) {
+      // Use local Vite middleware proxy when running locally via `npm run dev` to avoid CORS
+      res = await fetch('/api/router-proxy', {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json, text/plain, */*',
+          'Content-Type': 'application/json;charset=UTF-8',
+          Authorization: sessionId,
+          'X-Router-Host': host,
+        },
+        body: payload,
+        signal: controller.signal,
+      });
+      if (res.status === 404) {
+        res = await fetch(`http://${host}/himiapi/json`, {
+          method: 'POST',
+          headers: {
+            Accept: 'application/json, text/plain, */*',
+            'Content-Type': 'application/json;charset=UTF-8',
+            Authorization: sessionId,
+          },
+          body: payload,
+          signal: controller.signal,
+        });
+      }
+      if (res.status === 502) {
+        throw new Error('Proxy unreachable');
+      }
+    } else {
+      res = await fetch(`http://${host}/himiapi/json`, {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json, text/plain, */*',
+          'Content-Type': 'application/json;charset=UTF-8',
+          Authorization: sessionId,
+        },
+        body: payload,
+        signal: controller.signal,
+      });
+    }
     text = await res.text();
   } catch {
     recordTrace({
       timestamp: Date.now(),
       cmdid,
-      mode,
       durationMs: Math.round(performance.now() - started),
       reply: 'network-error',
       requestPayload: { ...body, sessionId: sessionId ? '***' : '' },
-      responsePayload: { error: 'Network/CORS unreachable from browser' },
+      responsePayload: { error: `Unreachable: http://${host}/himiapi/json` },
     });
+    const isHttpsWeb =
+      typeof window !== 'undefined' &&
+      !isCapacitorNative() &&
+      window.location.protocol === 'https:';
     throw new RouterError(
       'network',
-      "Can't reach the router at http://" +
-        host +
-        ". Browsers block HTTP LAN requests from HTTPS pages unless running locally on the hotspot Wi-Fi — or switch to Demo M6 Simulator mode."
+      isHttpsWeb
+        ? `Can't reach http://${host} from an HTTPS browser page. Connect to your hotspot Wi-Fi using the Android APK or run locally via http://localhost:3000.`
+        : `Can't reach the router at http://${host}. Make sure this device is connected to the hotspot's Wi-Fi.`
     );
   } finally {
     clearTimeout(timer);
@@ -178,7 +209,6 @@ async function post(
     recordTrace({
       timestamp: Date.now(),
       cmdid,
-      mode,
       durationMs: Math.round(performance.now() - started),
       reply: String(parsed.reply ?? 'unknown'),
       requestPayload: { ...body, sessionId: sessionId ? '***' : '' },
@@ -195,8 +225,7 @@ async function login(creds: Credentials, timeoutMs: number): Promise<string> {
     creds.host,
     { cmdid: 'login', username: creds.username, password: creds.password },
     '',
-    timeoutMs,
-    creds.mode ?? 'simulator'
+    timeoutMs
   );
   if (res.reply === 'ok' && typeof res.session === 'string' && res.session) {
     return res.session;
@@ -228,7 +257,6 @@ export async function readStoredAuth(): Promise<StoredAuth | null> {
       username: parsed.username,
       password: typeof parsed.password === 'string' ? parsed.password : undefined,
       remember: parsed.remember === true,
-      mode: parsed.mode === 'direct' ? 'direct' : 'simulator',
     };
   } catch {
     return null;
@@ -252,7 +280,6 @@ export async function hydrate(): Promise<StoredAuth | null> {
         host: stored.host,
         username: stored.username,
         password: stored.password,
-        mode: stored.mode,
       };
       try {
         const raw = localStorage.getItem(SESSION_KEY);
@@ -272,10 +299,6 @@ export function hasCredentials(): boolean {
   return credentials !== null;
 }
 
-export function currentMode(): ConnectionMode {
-  return credentials?.mode ?? 'simulator';
-}
-
 export function passwordIsOneOf(candidates: string[]): boolean {
   return credentials !== null && candidates.includes(credentials.password);
 }
@@ -285,8 +308,7 @@ export function currentHost(): string {
 }
 
 export function signIn(input: Credentials, remember: boolean): Promise<void> {
-  const mode: ConnectionMode = input.mode ?? 'simulator';
-  const creds: Credentials = { ...input, host: normalizeHost(input.host), mode };
+  const creds: Credentials = { ...input, host: normalizeHost(input.host) };
   return enqueue(async () => {
     const token = await login(creds, DEFAULT_TIMEOUT_MS);
     hydrated = true;
@@ -297,7 +319,6 @@ export function signIn(input: Credentials, remember: boolean): Promise<void> {
       username: creds.username,
       password: remember ? creds.password : undefined,
       remember,
-      mode,
     });
   });
 }
@@ -306,23 +327,16 @@ async function forgetPassword(): Promise<void> {
   const stored = await readStoredAuth();
   const host = credentials?.host ?? stored?.host ?? DEFAULT_HOST;
   const username = credentials?.username ?? stored?.username ?? 'admin';
-  const mode = credentials?.mode ?? stored?.mode ?? 'simulator';
   credentials = null;
   await saveSession(host, '');
-  await writeStoredAuth({ host, username, remember: stored?.remember ?? true, mode });
+  await writeStoredAuth({ host, username, remember: stored?.remember ?? true });
 }
 
 export function signOut(): Promise<void> {
   return enqueue(async () => {
     if (credentials && session) {
       try {
-        await post(
-          credentials.host,
-          { cmdid: 'logout' },
-          session,
-          4000,
-          credentials.mode ?? 'simulator'
-        );
+        await post(credentials.host, { cmdid: 'logout' }, session, 4000);
       } catch {
         // Best effort
       }
@@ -368,14 +382,13 @@ export function call(
     if (!creds) {
       throw new RouterError('no-credentials', 'Sign in to continue.');
     }
-    const mode = creds.mode ?? 'simulator';
     if (!session) {
       await reLogin(timeoutMs);
     }
-    let res = await post(creds.host, { cmdid, ...args }, session, timeoutMs, mode);
+    let res = await post(creds.host, { cmdid, ...args }, session, timeoutMs);
     if (res.reply === 'SessionOut') {
       await reLogin(timeoutMs);
-      res = await post(creds.host, { cmdid, ...args }, session, timeoutMs, mode);
+      res = await post(creds.host, { cmdid, ...args }, session, timeoutMs);
     }
     if (res.reply !== 'ok') {
       throw new RouterError(

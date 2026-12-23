@@ -3,14 +3,10 @@ import {
   AlertTriangle,
   CheckCircle2,
   ClipboardCopy,
-  Cpu,
   Download,
   Play,
-  Plus,
   Radio,
-  RotateCcw,
   Search,
-  ShieldAlert,
   Sparkles,
   Terminal,
   Wifi,
@@ -22,14 +18,12 @@ import { useToast } from '@/components/toast';
 import {
   Button,
   Card,
-  Divider,
   LoadGate,
   Notice,
   Pill,
   Row,
   Screen,
   SectionLabel,
-  ToggleRow,
 } from '@/components/ui';
 import { useAction } from '@/hooks/useAction';
 import { useRouterData } from '@/hooks/useRouterData';
@@ -44,20 +38,11 @@ import {
   type ApiTraceEntry,
   call,
   clearApiTrace,
-  currentMode,
   getApiTrace,
   onApiTrace,
 } from '@/lib/client';
 import { type ModemDiagnosticReport, runModemDiagnostics } from '@/lib/diagnostics';
 import { APN_AUTH_OPTIONS, errorMessage, signalQuality } from '@/lib/format';
-import {
-  addSimulatedDevice,
-  applyCarrierPreset,
-  CARRIER_PRESETS,
-  loadSimulatorState,
-  resetSimulatorState,
-  updateSimulatorControls,
-} from '@/lib/simulator';
 import { useColors } from '@/theme';
 
 const CONSOLE_COMMANDS = [
@@ -94,12 +79,6 @@ export function ModemStudioView({
   const [selectedCmd, setSelectedCmd] = useState<string>('getallstatus');
   const [consoleOutput, setConsoleOutput] = useState<string>('');
   const [consoleBusy, setConsoleBusy] = useState(false);
-
-  const [simVersion, setSimVersion] = useState(0);
-  const simState = useMemo(() => {
-    void simVersion;
-    return currentMode() === 'simulator' ? loadSimulatorState() : null;
-  }, [simVersion]);
 
   const apnQuery = useRouterData(async () => {
     const [overview, status, apns] = await Promise.all([
@@ -225,7 +204,7 @@ export function ModemStudioView({
           [
             { id: 'diagnostics', label: 'Diagnostics', icon: <Activity className="h-3.5 w-3.5" /> },
             { id: 'auto-apn', label: 'Auto-APN Lab', icon: <Sparkles className="h-3.5 w-3.5" /> },
-            { id: 'console', label: 'API & Sim Lab', icon: <Terminal className="h-3.5 w-3.5" /> },
+            { id: 'console', label: 'API Console', icon: <Terminal className="h-3.5 w-3.5" /> },
           ] as const
         ).map((tab) => {
           const active = subTab === tab.id;
@@ -650,123 +629,9 @@ export function ModemStudioView({
         </LoadGate>
       ) : null}
 
-      {/* SUBTAB 3: API CONSOLE & SIMULATOR LAB */}
+      {/* SUBTAB 3: API CONSOLE */}
       {subTab === 'console' ? (
         <>
-          {simState ? (
-            <>
-              <SectionLabel>M6 Virtual Hardware Lab (Demo Mode)</SectionLabel>
-              <Card className="flex flex-col gap-4">
-                <div className="flex items-center gap-2">
-                  <Cpu className="h-4.5 w-4.5" style={{ color: c.accent }} />
-                  <span className="text-sm font-semibold" style={{ color: c.text }}>
-                    Simulate SIM, RF &amp; Fault Conditions
-                  </span>
-                </div>
-
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium" style={{ color: c.sub }}>
-                    Insert SIM / Carrier Preset (tests Auto-APN detection)
-                  </label>
-                  <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                    {CARRIER_PRESETS.map((preset) => {
-                      const active = simState.overview.IMSI === preset.imsi && !simState.simMissingSimulated;
-                      return (
-                        <button
-                          key={preset.id}
-                          type="button"
-                          onClick={() => {
-                            applyCarrierPreset(preset.id);
-                            setSimVersion((v) => v + 1);
-                            toast.success(`Inserted SIM: ${preset.label}`);
-                            void apnQuery.reload();
-                            void executeDiagnostics();
-                          }}
-                          className="cursor-pointer rounded-xl border px-3 py-2 text-left text-xs font-semibold transition-colors"
-                          style={{
-                            borderColor: active ? c.accent : c.border,
-                            backgroundColor: active ? c.accentSoft : c.input,
-                            color: active ? c.accent : c.text,
-                          }}
-                        >
-                          {preset.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <Divider />
-
-                <ToggleRow
-                  title="Simulate internet drop"
-                  detail="Tests Connection Watchdog & Internet Lost alerts."
-                  value={simState.internetDropSimulated}
-                  onValueChange={(v) => {
-                    updateSimulatorControls({ internetDropSimulated: v });
-                    setSimVersion((n) => n + 1);
-                  }}
-                />
-                <ToggleRow
-                  title="Simulate missing SIM"
-                  detail="Tests SIM card missing fault & diagnostic alerts."
-                  value={simState.simMissingSimulated}
-                  onValueChange={(v) => {
-                    updateSimulatorControls({ simMissingSimulated: v });
-                    setSimVersion((n) => n + 1);
-                  }}
-                />
-
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      addSimulatedDevice();
-                      setSimVersion((n) => n + 1);
-                      toast.success('Simulated new Wi-Fi client joined');
-                    }}
-                    className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold"
-                    style={{ backgroundColor: c.input, color: c.text }}
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    Spawn Unknown Device
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      updateSimulatorControls({
-                        signalOverride: -112,
-                        batteryOverride: 14,
-                        tempOverride: 87,
-                      });
-                      setSimVersion((n) => n + 1);
-                      toast.error('Injected weak signal, low battery (14%), and overheat (87°C)');
-                    }}
-                    className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold"
-                    style={{ backgroundColor: c.warnSoft, color: c.warn }}
-                  >
-                    <ShieldAlert className="h-3.5 w-3.5" />
-                    Inject Stress Faults
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      resetSimulatorState();
-                      setSimVersion((n) => n + 1);
-                      toast.success('Virtual M6 router reset to factory baseline');
-                      void executeDiagnostics();
-                    }}
-                    className="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold"
-                    style={{ backgroundColor: c.input, color: c.sub }}
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    Reset Sim
-                  </button>
-                </div>
-              </Card>
-            </>
-          ) : null}
-
           <SectionLabel>himiapi/json Command Console</SectionLabel>
           <Card className="flex flex-col gap-3">
             <div className="flex flex-wrap gap-1.5">

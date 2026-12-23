@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react';
 
 import { ToastProvider } from '@/components/toast';
 import { AuthProvider, useAuth } from '@/context/auth';
-import { currentMode } from '@/lib/client';
 import { useColors } from '@/theme';
 import { DeviceDetailView } from '@/views/DeviceDetailView';
 import { DevicesView } from '@/views/DevicesView';
@@ -81,8 +80,6 @@ function AppShell() {
           ? '/settings'
           : '/';
 
-  const mode = currentMode();
-
   return (
     <div className="min-h-screen" style={{ backgroundColor: c.bg, color: c.text }}>
       {/* Top Bar */}
@@ -127,9 +124,9 @@ function AppShell() {
           >
             <span
               className="h-1.5 w-1.5 rounded-full"
-              style={{ backgroundColor: mode === 'simulator' ? c.accent : c.success }}
+              style={{ backgroundColor: c.success }}
             />
-            <span>{mode === 'simulator' ? `M6 Sim · ${host}` : `Live · ${host}`}</span>
+            <span>{host}</span>
           </button>
         </div>
       </header>

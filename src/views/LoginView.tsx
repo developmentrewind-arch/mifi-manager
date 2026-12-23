@@ -1,19 +1,18 @@
-import { Cpu, Radio, Wifi } from 'lucide-react';
+import { Wifi } from 'lucide-react';
 import { useState } from 'react';
 
 import { Button, Card, Field, Notice, ToggleRow } from '@/components/ui';
 import { useAuth } from '@/context/auth';
-import { type ConnectionMode, normalizeHost, RouterError } from '@/lib/client';
+import { normalizeHost, RouterError } from '@/lib/client';
 import { useColors } from '@/theme';
 
 export function LoginView() {
   const c = useColors();
   const auth = useAuth();
 
-  const [mode, setMode] = useState<ConnectionMode>(auth.mode);
   const [host, setHost] = useState(auth.host);
   const [username, setUsername] = useState(auth.username || 'admin');
-  const [password, setPassword] = useState('admin');
+  const [password, setPassword] = useState('');
   const [remember, setRemember] = useState(auth.remember);
   const [showAddress, setShowAddress] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -27,7 +26,7 @@ export function LoginView() {
     setError(null);
     try {
       await auth.signIn(
-        { host: normalizeHost(host), username: username.trim(), password, mode },
+        { host: normalizeHost(host), username: username.trim(), password },
         remember
       );
     } catch (err) {
@@ -72,51 +71,6 @@ export function LoginView() {
           </div>
         </div>
 
-        {/* Mode selector */}
-        <div
-          className="grid grid-cols-2 gap-1.5 rounded-[16px] border p-1.5"
-          style={{ backgroundColor: c.card, borderColor: c.border }}
-        >
-          <button
-            type="button"
-            onClick={() => {
-              setMode('simulator');
-              setError(null);
-            }}
-            className="flex cursor-pointer items-center justify-center gap-2 rounded-[12px] px-3 py-2 text-xs font-semibold transition-colors"
-            style={{
-              backgroundColor: mode === 'simulator' ? c.accent : 'transparent',
-              color: mode === 'simulator' ? c.onAccent : c.sub,
-            }}
-          >
-            <Cpu className="h-3.5 w-3.5" />
-            M6 Demo Simulator
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setMode('direct');
-              setShowAddress(true);
-              setError(null);
-            }}
-            className="flex cursor-pointer items-center justify-center gap-2 rounded-[12px] px-3 py-2 text-xs font-semibold transition-colors"
-            style={{
-              backgroundColor: mode === 'direct' ? c.accent : 'transparent',
-              color: mode === 'direct' ? c.onAccent : c.sub,
-            }}
-          >
-            <Radio className="h-3.5 w-3.5" />
-            Live Router HTTP
-          </button>
-        </div>
-
-        {mode === 'simulator' ? (
-          <Notice>
-            Interactive Virtual M6 Hotspot ready (<span className="font-mono">admin / admin</span>).
-            All router APIs, Auto-APN detection, RF diagnostics, charts, and backups run live.
-          </Notice>
-        ) : null}
-
         {auth.notice && !error ? <Notice tone="warn">{auth.notice}</Notice> : null}
         {error ? <Notice tone="danger">{error}</Notice> : null}
 
@@ -142,7 +96,7 @@ export function LoginView() {
             onValueChange={setRemember}
             disabled={busy}
           />
-          {showAddress || mode === 'direct' ? (
+          {showAddress ? (
             <Field
               label="Router address"
               value={host}
@@ -152,7 +106,7 @@ export function LoginView() {
             />
           ) : null}
           <Button
-            title={mode === 'simulator' ? 'Launch M6 Studio & Dashboard' : 'Sign in to router'}
+            title="Sign in"
             onPress={submit}
             loading={busy}
             disabled={!canSubmit}
@@ -160,7 +114,7 @@ export function LoginView() {
         </Card>
 
         <div className="flex flex-col items-center gap-2.5 text-center">
-          {!showAddress && mode !== 'direct' ? (
+          {!showAddress ? (
             <button
               type="button"
               onClick={() => setShowAddress(true)}
@@ -172,11 +126,7 @@ export function LoginView() {
           ) : null}
           <div className="flex items-center gap-1.5 text-[13px]" style={{ color: c.faint }}>
             <Wifi className="h-3.5 w-3.5" />
-            <span>
-              {mode === 'direct'
-                ? 'Connect to the hotspot Wi-Fi before signing in over HTTP'
-                : 'Switch to Live Router HTTP anytime when connected to your pocket MiFi'}
-            </span>
+            <span>Connect to the hotspot&apos;s Wi-Fi before signing in</span>
           </div>
         </div>
       </div>

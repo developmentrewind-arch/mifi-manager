@@ -8,7 +8,6 @@ interface AuthState {
   status: Status;
   host: string;
   username: string;
-  mode: client.ConnectionMode;
   remember: boolean;
   notice: string | null;
 }
@@ -32,7 +31,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     status: 'loading',
     host: client.DEFAULT_HOST,
     username: 'admin',
-    mode: 'simulator',
     remember: true,
     notice: null,
   });
@@ -45,7 +43,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         status: client.hasCredentials() ? 'signedIn' : 'signedOut',
         host: stored?.host ?? client.DEFAULT_HOST,
         username: stored?.username ?? 'admin',
-        mode: stored?.mode ?? 'simulator',
         remember: stored?.remember ?? true,
         notice: null,
       });
@@ -73,7 +70,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       status: 'signedIn',
       host: client.currentHost(),
       username: creds.username,
-      mode: creds.mode ?? 'simulator',
       remember,
       notice: null,
     });
