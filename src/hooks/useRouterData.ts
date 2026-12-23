@@ -1,30 +1,23 @@
-import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState } from 'react-native';
 
 import { errorMessage } from '@/lib/format';
 
 interface Options {
-  /** Re-fetch on this interval while the screen is focused and the app is in the foreground. */
   intervalMs?: number;
 }
 
 export interface RouterData<T> {
   data: T | null;
   error: string | null;
-  /** True until the first attempt finishes. */
   loading: boolean;
-  /** True while a pull-to-refresh is running. */
   refreshing: boolean;
-  /** Pull-to-refresh handler. */
   refresh: () => void;
-  /** Silent re-fetch, e.g. after saving a change. */
   reload: () => Promise<void>;
 }
 
 /**
- * Loads data from the router when the screen gains focus, optionally polling.
- * Overlapping fetches are skipped so a slow router is never sent a backlog of requests.
+ * Loads data from the router on mount and optionally polls while the browser tab is visible.
+ * Overlapping fetches are skipped so a slow router never gets a backlog of requests.
  */
 export function useRouterData<T>(fetcher: () => Promise<T>, options: Options = {}): RouterData<T> {
   const { intervalMs } = options;
@@ -69,16 +62,16 @@ export function useRouterData<T>(fetcher: () => Promise<T>, options: Options = {
     }
   }, []);
 
-  useFocusEffect(
-    useCallback(() => {
-      void load(false);
-      if (!intervalMs) return undefined;
-      const id = setInterval(() => {
-        if (AppState.currentState === 'active') void load(false);
-      }, intervalMs);
-      return () => clearInterval(id);
-    }, [load, intervalMs])
-  );
+  useEffect(() => {
+    void load(false);
+    if (!intervalMs) return undefined;
+    const id = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        void load(false);
+      }
+    }, intervalMs);
+    return () => clearInterval(id);
+  }, [load, intervalMs]);
 
   const refresh = useCallback(() => {
     void load(true);

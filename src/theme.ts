@@ -1,4 +1,4 @@
-import { useColorScheme } from 'react-native';
+import { useEffect, useState } from 'react';
 
 export interface Colors {
   scheme: 'light' | 'dark';
@@ -18,7 +18,6 @@ export interface Colors {
   warnSoft: string;
   danger: string;
   dangerSoft: string;
-  /** Line colour for single-series charts; checked for contrast against `card`. */
   chart: string;
 }
 
@@ -64,8 +63,64 @@ export const dark: Colors = {
   chart: '#7C87F7',
 };
 
+export type ThemePreference = 'system' | 'light' | 'dark';
+
+const THEME_PREF_KEY = 'mifi.theme';
+const themeListeners = new Set<() => void>();
+
+export function getThemePreference(): ThemePreference {
+  try {
+    const v = localStorage.getItem(THEME_PREF_KEY);
+    if (v === 'light' || v === 'dark' || v === 'system') return v;
+  } catch {
+    // ignore
+  }
+  return 'system';
+}
+
+export function setThemePreference(pref: ThemePreference): void {
+  try {
+    localStorage.setItem(THEME_PREF_KEY, pref);
+  } catch {
+    // ignore
+  }
+  themeListeners.forEach((fn) => fn());
+}
+
+export function resolveScheme(pref: ThemePreference): 'light' | 'dark' {
+  if (pref === 'light' || pref === 'dark') return pref;
+  if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches) {
+    return 'dark';
+  }
+  return 'light';
+}
+
+export function useThemePreference(): [ThemePreference, (p: ThemePreference) => void] {
+  const [pref, setPref] = useState<ThemePreference>(getThemePreference);
+  useEffect(() => {
+    const update = () => setPref(getThemePreference());
+    themeListeners.add(update);
+    return () => {
+      themeListeners.delete(update);
+    };
+  }, []);
+  return [pref, setThemePreference];
+}
+
 export function useColors(): Colors {
-  return useColorScheme() === 'dark' ? dark : light;
+  const [pref] = useThemePreference();
+  const [scheme, setScheme] = useState<'light' | 'dark'>(() => resolveScheme(pref));
+
+  useEffect(() => {
+    setScheme(resolveScheme(pref));
+    if (pref !== 'system' || typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = () => setScheme(resolveScheme('system'));
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, [pref]);
+
+  return scheme === 'dark' ? dark : light;
 }
 
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;

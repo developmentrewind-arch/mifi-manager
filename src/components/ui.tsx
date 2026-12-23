@@ -1,117 +1,147 @@
-import { Ionicons } from '@expo/vector-icons';
-import { type ReactNode, useState } from 'react';
 import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  type StyleProp,
-  Switch,
-  Text,
-  TextInput,
-  type TextInputProps,
-  View,
-  type ViewStyle,
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+  AlertCircle,
+  AlertTriangle,
+  ArrowLeft,
+  ChevronRight,
+  CloudOff,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  Info,
+  Loader2,
+  RefreshCw,
+} from 'lucide-react';
+import { type CSSProperties, type ReactNode, useState } from 'react';
 
-import { radius, signalColor, space, useColors } from '@/theme';
-
-type IconName = keyof typeof Ionicons.glyphMap;
+import { signalColor, useColors } from '@/theme';
 
 /* ---------- Layout ---------- */
 
 interface ScreenProps {
   children: ReactNode;
-  /** Large title rendered in the content, for tab screens without a native header. */
   title?: string;
   subtitle?: string;
+  onBack?: () => void;
   refreshing?: boolean;
   onRefresh?: () => void;
+  headerRight?: ReactNode;
 }
 
-export function Screen({ children, title, subtitle, refreshing, onRefresh }: ScreenProps) {
-  const c = useColors();
-  const insets = useSafeAreaInsets();
-  return (
-    <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: c.bg }}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{
-          padding: space.lg,
-          paddingTop: title ? insets.top + space.lg : space.lg,
-          paddingBottom: insets.bottom + space.xxl,
-          gap: space.lg,
-        }}
-        refreshControl={
-          onRefresh ? (
-            <RefreshControl
-              refreshing={refreshing ?? false}
-              onRefresh={onRefresh}
-              tintColor={c.accent}
-              colors={[c.accent]}
-              progressBackgroundColor={c.card}
-            />
-          ) : undefined
-        }>
-        {title ? (
-          <View style={{ gap: 2, marginBottom: space.xs }}>
-            <Text style={{ color: c.text, fontSize: 30, fontWeight: '700', letterSpacing: -0.5 }}>
-              {title}
-            </Text>
-            {subtitle ? <Text style={{ color: c.sub, fontSize: 15 }}>{subtitle}</Text> : null}
-          </View>
-        ) : null}
-        {children}
-      </ScrollView>
-    </KeyboardAvoidingView>
-  );
-}
-
-export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+export function Screen({
+  children,
+  title,
+  subtitle,
+  onBack,
+  refreshing,
+  onRefresh,
+  headerRight,
+}: ScreenProps) {
   const c = useColors();
   return (
-    <View
-      style={[
-        {
-          backgroundColor: c.card,
-          borderRadius: radius.lg,
-          borderWidth: 1,
-          borderColor: c.border,
-          padding: space.lg,
-        },
-        style,
-      ]}>
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 py-5 pb-24">
+      {(title || onBack || onRefresh || headerRight) && (
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            {onBack ? (
+              <button
+                type="button"
+                onClick={onBack}
+                aria-label="Back"
+                className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border transition-colors hover:opacity-80"
+                style={{ backgroundColor: c.card, borderColor: c.border, color: c.text }}
+              >
+                <ArrowLeft className="h-4.5 w-4.5" />
+              </button>
+            ) : null}
+            {title ? (
+              <div className="min-w-0">
+                <h1
+                  className="truncate text-[26px] font-bold leading-tight tracking-tight"
+                  style={{ color: c.text }}
+                >
+                  {title}
+                </h1>
+                {subtitle ? (
+                  <p className="truncate text-sm" style={{ color: c.sub }}>
+                    {subtitle}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            {headerRight}
+            {onRefresh ? (
+              <button
+                type="button"
+                onClick={onRefresh}
+                disabled={refreshing}
+                aria-label="Refresh"
+                className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border transition-colors hover:opacity-80 disabled:opacity-50"
+                style={{ backgroundColor: c.card, borderColor: c.border, color: c.accent }}
+              >
+                <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
+              </button>
+            ) : null}
+          </div>
+        </div>
+      )}
       {children}
-    </View>
+    </div>
   );
 }
 
-export function SectionLabel({ children }: { children: string }) {
+export function Card({
+  children,
+  className = '',
+  style,
+}: {
+  children: ReactNode;
+  className?: string;
+  style?: CSSProperties;
+}) {
   const c = useColors();
   return (
-    <Text
+    <div
+      className={`rounded-[20px] border p-4 ${className}`}
       style={{
-        color: c.sub,
-        fontSize: 12,
-        fontWeight: '600',
-        letterSpacing: 0.8,
-        textTransform: 'uppercase',
-        marginBottom: -space.sm,
-        marginLeft: space.xs,
-      }}>
+        backgroundColor: c.card,
+        borderColor: c.border,
+        ...style,
+      }}
+    >
       {children}
-    </Text>
+    </div>
+  );
+}
+
+export function ListCard({ children }: { children: ReactNode }) {
+  const c = useColors();
+  return (
+    <div
+      className="overflow-hidden rounded-[20px] border"
+      style={{ backgroundColor: c.card, borderColor: c.border }}
+    >
+      {children}
+    </div>
+  );
+}
+
+export function SectionLabel({ children }: { children: ReactNode }) {
+  const c = useColors();
+  return (
+    <div
+      className="-mb-2 ml-1 text-xs font-semibold uppercase tracking-[0.08em]"
+      style={{ color: c.sub }}
+    >
+      {children}
+    </div>
   );
 }
 
 export function Divider() {
   const c = useColors();
-  return <View style={{ height: 1, backgroundColor: c.border }} />;
+  return <div className="h-px w-full" style={{ backgroundColor: c.border }} />;
 }
 
 /* ---------- Rows ---------- */
@@ -119,47 +149,57 @@ export function Divider() {
 interface RowProps {
   label: string;
   value?: string | null;
-  onLongPress?: () => void;
+  onCopy?: () => void;
   last?: boolean;
+  mono?: boolean;
 }
 
-/** A label/value line inside a card. */
-export function Row({ label, value, onLongPress, last }: RowProps) {
+export function Row({ label, value, onCopy, last, mono }: RowProps) {
   const c = useColors();
+  const display = value && value.length > 0 ? value : '—';
   return (
-    <Pressable
-      onLongPress={onLongPress}
-      disabled={!onLongPress}
+    <div
+      onClick={onCopy}
+      role={onCopy ? 'button' : undefined}
+      tabIndex={onCopy ? 0 : undefined}
+      onKeyDown={
+        onCopy
+          ? (e) => {
+              if (e.key === 'Enter' || e.key === ' ') onCopy();
+            }
+          : undefined
+      }
+      title={onCopy ? 'Click to copy' : undefined}
+      className={`flex items-center justify-between gap-4 py-3 ${
+        onCopy ? 'cursor-pointer hover:opacity-80' : ''
+      }`}
       style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: space.lg,
-        paddingVertical: 13,
-        borderBottomWidth: last ? 0 : 1,
-        borderBottomColor: c.border,
-      }}>
-      <Text style={{ color: c.sub, fontSize: 15 }}>{label}</Text>
-      <Text
-        selectable={false}
-        numberOfLines={1}
-        style={{ color: c.text, fontSize: 15, fontWeight: '500', flexShrink: 1, textAlign: 'right' }}>
-        {value && value.length > 0 ? value : '—'}
-      </Text>
-    </Pressable>
+        borderBottom: last ? 'none' : `1px solid ${c.border}`,
+      }}
+    >
+      <span className="text-[15px]" style={{ color: c.sub }}>
+        {label}
+      </span>
+      <span
+        className={`truncate text-right text-[15px] font-medium ${mono ? 'font-mono text-[13.5px]' : ''}`}
+        style={{ color: c.text }}
+      >
+        {display}
+      </span>
+    </div>
   );
 }
 
 interface NavRowProps {
-  icon: IconName;
+  icon: ReactNode;
   title: string;
   detail?: string;
   onPress: () => void;
   tone?: 'default' | 'danger';
   last?: boolean;
   chevron?: boolean;
-  /** Shows an "opens elsewhere" icon instead of the chevron, for links that leave the app. */
   external?: boolean;
+  badge?: string;
 }
 
 export function NavRow({
@@ -171,64 +211,54 @@ export function NavRow({
   last,
   chevron = true,
   external,
+  badge,
 }: NavRowProps) {
   const c = useColors();
   const color = tone === 'danger' ? c.danger : c.text;
   return (
-    <Pressable
-      onPress={onPress}
-      android_ripple={{ color: c.border }}
+    <button
+      type="button"
+      onClick={onPress}
+      className="flex w-full cursor-pointer items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-black/[0.03] dark:hover:bg-white/[0.03]"
       style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: space.md,
-        paddingVertical: 14,
-        paddingHorizontal: space.lg,
-        borderBottomWidth: last ? 0 : 1,
-        borderBottomColor: c.border,
-      }}>
-      <View
+        borderBottom: last ? 'none' : `1px solid ${c.border}`,
+      }}
+    >
+      <div
+        className="flex h-8.5 w-8.5 shrink-0 items-center justify-center rounded-[10px]"
         style={{
-          width: 34,
-          height: 34,
-          borderRadius: radius.sm,
-          alignItems: 'center',
-          justifyContent: 'center',
           backgroundColor: tone === 'danger' ? c.dangerSoft : c.accentSoft,
-        }}>
-        <Ionicons name={icon} size={18} color={tone === 'danger' ? c.danger : c.accent} />
-      </View>
-      <View style={{ flex: 1, gap: 1 }}>
-        <Text style={{ color, fontSize: 16, fontWeight: '500' }}>{title}</Text>
+          color: tone === 'danger' ? c.danger : c.accent,
+        }}
+      >
+        {icon}
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <span className="text-[15.5px] font-medium" style={{ color }}>
+            {title}
+          </span>
+          {badge ? (
+            <span
+              className="rounded-full px-2 py-0.5 text-[11px] font-bold"
+              style={{ backgroundColor: c.accentSoft, color: c.accent }}
+            >
+              {badge}
+            </span>
+          ) : null}
+        </div>
         {detail ? (
-          <Text numberOfLines={1} style={{ color: c.sub, fontSize: 13 }}>
+          <p className="truncate text-[13px]" style={{ color: c.sub }}>
             {detail}
-          </Text>
+          </p>
         ) : null}
-      </View>
+      </div>
       {external ? (
-        <Ionicons name="open-outline" size={17} color={c.faint} />
+        <ExternalLink className="h-4 w-4 shrink-0" style={{ color: c.faint }} />
       ) : chevron ? (
-        <Ionicons name="chevron-forward" size={18} color={c.faint} />
+        <ChevronRight className="h-4.5 w-4.5 shrink-0" style={{ color: c.faint }} />
       ) : null}
-    </Pressable>
-  );
-}
-
-/** A card whose rows run edge to edge (used for navigation lists). */
-export function ListCard({ children }: { children: ReactNode }) {
-  const c = useColors();
-  return (
-    <View
-      style={{
-        backgroundColor: c.card,
-        borderRadius: radius.lg,
-        borderWidth: 1,
-        borderColor: c.border,
-        overflow: 'hidden',
-      }}>
-      {children}
-    </View>
+    </button>
   );
 }
 
@@ -243,88 +273,137 @@ interface ToggleRowProps {
 export function ToggleRow({ title, detail, value, onValueChange, disabled }: ToggleRowProps) {
   const c = useColors();
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-      <View style={{ flex: 1, gap: 2 }}>
-        <Text style={{ color: c.text, fontSize: 16, fontWeight: '500' }}>{title}</Text>
-        {detail ? <Text style={{ color: c.sub, fontSize: 13, lineHeight: 18 }}>{detail}</Text> : null}
-      </View>
-      <Switch
-        value={value}
-        onValueChange={onValueChange}
+    <div className="flex items-center justify-between gap-3">
+      <div className="min-w-0 flex-1">
+        <div className="text-[15.5px] font-medium" style={{ color: c.text }}>
+          {title}
+        </div>
+        {detail ? (
+          <p className="mt-0.5 text-[13px] leading-[18px]" style={{ color: c.sub }}>
+            {detail}
+          </p>
+        ) : null}
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={value}
         disabled={disabled}
-        trackColor={{ false: c.border, true: c.accent }}
-        thumbColor={Platform.OS === 'android' ? '#FFFFFF' : undefined}
-      />
-    </View>
+        onClick={() => onValueChange(!value)}
+        className="relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+        style={{ backgroundColor: value ? c.accent : c.border }}
+      >
+        <span
+          className={`inline-block h-6 w-6 transform rounded-full bg-white shadow-sm transition-transform ${
+            value ? 'translate-x-5' : 'translate-x-0'
+          }`}
+        />
+      </button>
+    </div>
   );
 }
 
 /* ---------- Inputs ---------- */
 
-interface FieldProps extends Omit<TextInputProps, 'style'> {
+interface FieldProps {
   label: string;
+  value: string;
+  onChangeText: (v: string) => void;
   error?: string | null;
   hint?: string;
   secret?: boolean;
+  placeholder?: string;
+  maxLength?: number;
+  disabled?: boolean;
+  multiline?: boolean;
+  rows?: number;
+  type?: string;
+  onSubmit?: () => void;
 }
 
-export function Field({ label, error, hint, secret, ...input }: FieldProps) {
+export function Field({
+  label,
+  value,
+  onChangeText,
+  error,
+  hint,
+  secret,
+  placeholder,
+  maxLength,
+  disabled,
+  multiline,
+  rows = 4,
+  type = 'text',
+  onSubmit,
+}: FieldProps) {
   const c = useColors();
   const [hidden, setHidden] = useState(true);
   const [focused, setFocused] = useState(false);
+
   return (
-    <View style={{ gap: 6 }}>
-      <Text style={{ color: c.sub, fontSize: 13, fontWeight: '500' }}>{label}</Text>
-      <View
+    <div className="flex flex-col gap-1.5">
+      <label className="text-[13px] font-medium" style={{ color: c.sub }}>
+        {label}
+      </label>
+      <div
+        className="flex items-center overflow-hidden rounded-[14px] border-[1.5px] transition-colors"
         style={{
-          flexDirection: 'row',
-          alignItems: 'center',
           backgroundColor: c.input,
-          borderRadius: radius.md,
-          borderWidth: 1.5,
           borderColor: error ? c.danger : focused ? c.accent : 'transparent',
-        }}>
-        <TextInput
-          autoCapitalize="none"
-          autoCorrect={false}
-          placeholderTextColor={c.faint}
-          selectionColor={c.accent}
-          {...input}
-          secureTextEntry={secret ? hidden : false}
-          onFocus={(e) => {
-            setFocused(true);
-            input.onFocus?.(e);
-          }}
-          onBlur={(e) => {
-            setFocused(false);
-            input.onBlur?.(e);
-          }}
-          style={{
-            flex: 1,
-            color: c.text,
-            fontSize: 16,
-            paddingHorizontal: 14,
-            paddingVertical: 12,
-            ...(input.multiline ? { minHeight: 120, textAlignVertical: 'top' as const } : null),
-          }}
-        />
+        }}
+      >
+        {multiline ? (
+          <textarea
+            value={value}
+            onChange={(e) => onChangeText(e.target.value)}
+            placeholder={placeholder}
+            maxLength={maxLength}
+            disabled={disabled}
+            rows={rows}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            className="w-full resize-y bg-transparent px-3.5 py-2.5 text-[15px] outline-none"
+            style={{ color: c.text }}
+          />
+        ) : (
+          <input
+            type={secret ? (hidden ? 'password' : 'text') : type}
+            value={value}
+            onChange={(e) => onChangeText(e.target.value)}
+            placeholder={placeholder}
+            maxLength={maxLength}
+            disabled={disabled}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && onSubmit) onSubmit();
+            }}
+            className="w-full bg-transparent px-3.5 py-2.5 text-[15px] outline-none"
+            style={{ color: c.text }}
+          />
+        )}
         {secret ? (
-          <Pressable
-            onPress={() => setHidden((h) => !h)}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel={hidden ? 'Show password' : 'Hide password'}
-            style={{ paddingHorizontal: 12, paddingVertical: 10 }}>
-            <Ionicons name={hidden ? 'eye-outline' : 'eye-off-outline'} size={20} color={c.sub} />
-          </Pressable>
+          <button
+            type="button"
+            onClick={() => setHidden((h) => !h)}
+            aria-label={hidden ? 'Show password' : 'Hide password'}
+            className="cursor-pointer px-3 py-2.5 hover:opacity-80"
+            style={{ color: c.sub }}
+          >
+            {hidden ? <Eye className="h-4.5 w-4.5" /> : <EyeOff className="h-4.5 w-4.5" />}
+          </button>
         ) : null}
-      </View>
+      </div>
       {error ? (
-        <Text style={{ color: c.danger, fontSize: 13 }}>{error}</Text>
+        <span className="text-[13px]" style={{ color: c.danger }}>
+          {error}
+        </span>
       ) : hint ? (
-        <Text style={{ color: c.sub, fontSize: 13 }}>{hint}</Text>
+        <span className="text-[13px]" style={{ color: c.sub }}>
+          {hint}
+        </span>
       ) : null}
-    </View>
+    </div>
   );
 }
 
@@ -336,43 +415,43 @@ interface ChipsProps<T extends string> {
   disabled?: boolean;
 }
 
-/** Single-choice selector shown as pills. */
-export function Chips<T extends string>({ label, options, value, onChange, disabled }: ChipsProps<T>) {
+export function Chips<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+  disabled,
+}: ChipsProps<T>) {
   const c = useColors();
   return (
-    <View style={{ gap: 8, opacity: disabled ? 0.5 : 1 }}>
-      {label ? <Text style={{ color: c.sub, fontSize: 13, fontWeight: '500' }}>{label}</Text> : null}
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+    <div className={`flex flex-col gap-2 ${disabled ? 'opacity-50' : ''}`}>
+      {label ? (
+        <span className="text-[13px] font-medium" style={{ color: c.sub }}>
+          {label}
+        </span>
+      ) : null}
+      <div className="flex flex-wrap gap-2">
         {options.map((option) => {
           const selected = option.value === value;
           return (
-            <Pressable
+            <button
               key={option.value}
+              type="button"
               disabled={disabled}
-              onPress={() => onChange(option.value)}
-              accessibilityRole="radio"
-              accessibilityState={{ selected }}
+              onClick={() => onChange(option.value)}
+              className="min-w-[44px] cursor-pointer rounded-full px-3.5 py-2 text-sm transition-colors disabled:cursor-not-allowed"
               style={{
-                minWidth: 44,
-                alignItems: 'center',
-                paddingHorizontal: 14,
-                paddingVertical: 9,
-                borderRadius: radius.pill,
                 backgroundColor: selected ? c.accent : c.input,
-              }}>
-              <Text
-                style={{
-                  color: selected ? c.onAccent : c.text,
-                  fontSize: 14,
-                  fontWeight: selected ? '600' : '500',
-                }}>
-                {option.label}
-              </Text>
-            </Pressable>
+                color: selected ? c.onAccent : c.text,
+                fontWeight: selected ? 600 : 500,
+              }}
+            >
+              {option.label}
+            </button>
           );
         })}
-      </View>
-    </View>
+      </div>
+    </div>
   );
 }
 
@@ -384,39 +463,40 @@ interface ButtonProps {
   variant?: 'primary' | 'secondary' | 'danger';
   loading?: boolean;
   disabled?: boolean;
-  icon?: IconName;
+  icon?: ReactNode;
+  className?: string;
 }
 
-export function Button({ title, onPress, variant = 'primary', loading, disabled, icon }: ButtonProps) {
+export function Button({
+  title,
+  onPress,
+  variant = 'primary',
+  loading,
+  disabled,
+  icon,
+  className = '',
+}: ButtonProps) {
   const c = useColors();
   const inactive = disabled || loading;
   const bg = variant === 'primary' ? c.accent : variant === 'danger' ? c.dangerSoft : c.input;
   const fg = variant === 'primary' ? c.onAccent : variant === 'danger' ? c.danger : c.text;
   return (
-    <Pressable
-      onPress={onPress}
+    <button
+      type="button"
+      onClick={onPress}
       disabled={inactive}
-      accessibilityRole="button"
-      style={({ pressed }) => ({
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 8,
-        minHeight: 50,
-        paddingHorizontal: space.lg,
-        borderRadius: radius.md,
-        backgroundColor: bg,
-        opacity: disabled ? 0.45 : pressed ? 0.85 : 1,
-      })}>
+      className={`flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-[14px] px-4 text-[15px] font-semibold transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45 ${className}`}
+      style={{ backgroundColor: bg, color: fg }}
+    >
       {loading ? (
-        <ActivityIndicator color={fg} />
+        <Loader2 className="h-5 w-5 animate-spin" />
       ) : (
         <>
-          {icon ? <Ionicons name={icon} size={18} color={fg} /> : null}
-          <Text style={{ color: fg, fontSize: 16, fontWeight: '600' }}>{title}</Text>
+          {icon}
+          <span>{title}</span>
         </>
       )}
-    </Pressable>
+    </button>
   );
 }
 
@@ -424,7 +504,7 @@ export function Button({ title, onPress, variant = 'primary', loading, disabled,
 
 interface NoticeProps {
   tone?: 'info' | 'warn' | 'danger';
-  children: string;
+  children: ReactNode;
   action?: { label: string; onPress: () => void };
 }
 
@@ -432,28 +512,29 @@ export function Notice({ tone = 'info', children, action }: NoticeProps) {
   const c = useColors();
   const fg = tone === 'danger' ? c.danger : tone === 'warn' ? c.warn : c.accent;
   const bg = tone === 'danger' ? c.dangerSoft : tone === 'warn' ? c.warnSoft : c.accentSoft;
-  const icon: IconName =
-    tone === 'danger' ? 'alert-circle' : tone === 'warn' ? 'warning' : 'information-circle';
+  const Icon = tone === 'danger' ? AlertCircle : tone === 'warn' ? AlertTriangle : Info;
   return (
-    <View
-      style={{
-        flexDirection: 'row',
-        alignItems: 'flex-start',
-        gap: 10,
-        backgroundColor: bg,
-        borderRadius: radius.md,
-        padding: space.md,
-      }}>
-      <Ionicons name={icon} size={18} color={fg} style={{ marginTop: 1 }} />
-      <View style={{ flex: 1, gap: 6 }}>
-        <Text style={{ color: c.text, fontSize: 14, lineHeight: 20 }}>{children}</Text>
+    <div
+      className="flex items-start gap-2.5 rounded-[14px] p-3.5"
+      style={{ backgroundColor: bg }}
+    >
+      <Icon className="mt-0.5 h-4.5 w-4.5 shrink-0" style={{ color: fg }} />
+      <div className="min-w-0 flex-1 space-y-1.5">
+        <div className="whitespace-pre-line text-sm leading-5" style={{ color: c.text }}>
+          {children}
+        </div>
         {action ? (
-          <Pressable onPress={action.onPress} hitSlop={8}>
-            <Text style={{ color: fg, fontSize: 14, fontWeight: '600' }}>{action.label}</Text>
-          </Pressable>
+          <button
+            type="button"
+            onClick={action.onPress}
+            className="cursor-pointer text-sm font-semibold hover:underline"
+            style={{ color: fg }}
+          >
+            {action.label}
+          </button>
         ) : null}
-      </View>
-    </View>
+      </div>
+    </div>
   );
 }
 
@@ -465,30 +546,31 @@ interface LoadGateProps {
   children: ReactNode;
 }
 
-/**
- * Shows a spinner until the first load finishes and an error with retry if it failed.
- * Once there is data, later errors appear as a banner above the (stale) content.
- */
 export function LoadGate({ loading, error, hasData, onRetry, children }: LoadGateProps) {
   const c = useColors();
   if (!hasData) {
     if (loading) {
       return (
-        <View style={{ paddingVertical: 64, alignItems: 'center' }}>
-          <ActivityIndicator color={c.accent} size="large" />
-        </View>
+        <div className="flex items-center justify-center py-16">
+          <Loader2 className="h-8 w-8 animate-spin" style={{ color: c.accent }} />
+        </div>
       );
     }
     return (
-      <View style={{ paddingVertical: 40, alignItems: 'center', gap: space.md }}>
-        <Ionicons name="cloud-offline-outline" size={40} color={c.faint} />
-        <Text style={{ color: c.sub, fontSize: 15, textAlign: 'center', lineHeight: 22 }}>
+      <div className="flex flex-col items-center gap-3 py-10 text-center">
+        <CloudOff className="h-10 w-10" style={{ color: c.faint }} />
+        <p className="max-w-sm text-[15px] leading-relaxed" style={{ color: c.sub }}>
           {error ?? 'Nothing to show.'}
-        </Text>
-        <View style={{ alignSelf: 'stretch' }}>
-          <Button title="Try again" variant="secondary" onPress={onRetry} icon="refresh" />
-        </View>
-      </View>
+        </p>
+        <div className="w-full max-w-xs">
+          <Button
+            title="Try again"
+            variant="secondary"
+            onPress={onRetry}
+            icon={<RefreshCw className="h-4 w-4" />}
+          />
+        </div>
+      </div>
     );
   }
   return (
@@ -505,14 +587,26 @@ export function LoadGate({ loading, error, hasData, onRetry, children }: LoadGat
 
 /* ---------- Data display ---------- */
 
-export function SignalBars({ level, size = 28, known = true }: { level: number; size?: number; known?: boolean }) {
+export function SignalBars({
+  level,
+  size = 28,
+  known = true,
+}: {
+  level: number;
+  size?: number;
+  known?: boolean;
+}) {
   const c = useColors();
   const on = known ? signalColor(c, level) : c.faint;
-  const width = size * 0.17;
+  const width = Math.max(4, size * 0.17);
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: size * 0.09, height: size }}>
+    <div
+      className="flex items-end"
+      style={{ gap: Math.max(2, size * 0.09), height: size }}
+      aria-label={`Signal strength ${level} of 4 bars`}
+    >
       {[0, 1, 2, 3].map((i) => (
-        <View
+        <div
           key={i}
           style={{
             width,
@@ -522,16 +616,15 @@ export function SignalBars({ level, size = 28, known = true }: { level: number; 
           }}
         />
       ))}
-    </View>
+    </div>
   );
 }
 
 interface StatProps {
-  icon: IconName;
+  icon: ReactNode;
   label: string;
   value: string;
   tone?: 'default' | 'warn' | 'danger';
-  /** Small extra line under the label, e.g. an estimate. */
   detail?: string;
 }
 
@@ -539,27 +632,36 @@ export function Stat({ icon, label, value, tone = 'default', detail }: StatProps
   const c = useColors();
   const valueColor = tone === 'danger' ? c.danger : tone === 'warn' ? c.warn : c.text;
   return (
-    <View
-      style={{
-        flex: 1,
-        backgroundColor: c.card,
-        borderRadius: radius.lg,
-        borderWidth: 1,
-        borderColor: c.border,
-        padding: space.lg,
-        gap: space.sm,
-      }}>
-      <Ionicons name={icon} size={20} color={c.accent} />
-      <Text style={{ color: valueColor, fontSize: 24, fontWeight: '700', letterSpacing: -0.3 }}>
+    <div
+      className="flex flex-1 flex-col gap-1.5 rounded-[20px] border p-4"
+      style={{ backgroundColor: c.card, borderColor: c.border }}
+    >
+      <div style={{ color: c.accent }}>{icon}</div>
+      <div
+        className="tabular-nums text-2xl font-bold tracking-tight"
+        style={{ color: valueColor }}
+      >
         {value}
-      </Text>
-      <Text style={{ color: c.sub, fontSize: 13 }}>{label}</Text>
-      {detail ? <Text style={{ color: c.faint, fontSize: 12 }}>{detail}</Text> : null}
-    </View>
+      </div>
+      <div className="text-[13px]" style={{ color: c.sub }}>
+        {label}
+      </div>
+      {detail ? (
+        <div className="text-xs" style={{ color: c.faint }}>
+          {detail}
+        </div>
+      ) : null}
+    </div>
   );
 }
 
-export function Pill({ label, tone }: { label: string; tone: 'success' | 'warn' | 'danger' | 'neutral' }) {
+export function Pill({
+  label,
+  tone,
+}: {
+  label: string;
+  tone: 'success' | 'warn' | 'danger' | 'neutral';
+}) {
   const c = useColors();
   const fg =
     tone === 'success' ? c.success : tone === 'warn' ? c.warn : tone === 'danger' ? c.danger : c.sub;
@@ -572,19 +674,12 @@ export function Pill({ label, tone }: { label: string; tone: 'success' | 'warn' 
           ? c.dangerSoft
           : c.input;
   return (
-    <View
-      style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-        alignSelf: 'flex-start',
-        paddingHorizontal: 10,
-        paddingVertical: 5,
-        borderRadius: radius.pill,
-        backgroundColor: bg,
-      }}>
-      <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: fg }} />
-      <Text style={{ color: fg, fontSize: 13, fontWeight: '600' }}>{label}</Text>
-    </View>
+    <span
+      className="inline-flex w-fit items-center gap-1.5 rounded-full px-2.5 py-1 text-[13px] font-semibold"
+      style={{ backgroundColor: bg, color: fg }}
+    >
+      <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: fg }} />
+      {label}
+    </span>
   );
 }

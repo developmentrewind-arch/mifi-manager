@@ -1,32 +1,50 @@
-import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
-import { Pressable, Text, View } from 'react-native';
+import {
+  Activity,
+  ArrowLeftRight,
+  BatteryCharging,
+  BarChart3,
+  LocateFixed,
+  QrCode,
+  RefreshCw,
+  Save,
+  Smartphone,
+  Thermometer,
+  Clock,
+} from 'lucide-react';
+import type { ReactNode } from 'react';
 
-import { Card, LoadGate, Notice, Pill, Row, Screen, SectionLabel, SignalBars, Stat } from '@/components/ui';
+import {
+  Card,
+  LoadGate,
+  Notice,
+  Pill,
+  Row,
+  Screen,
+  SectionLabel,
+  SignalBars,
+  Stat,
+} from '@/components/ui';
 import { confirm, useAction } from '@/hooks/useAction';
 import { useRouterData } from '@/hooks/useRouterData';
 import { api } from '@/lib/api';
+import { analyzeApnHealth } from '@/lib/auto-apn';
 import { passwordIsOneOf } from '@/lib/client';
 import { loadRegistry, normalizeMac } from '@/lib/devices';
 import { formatUptime, signalQuality, toNumber } from '@/lib/format';
 import { batteryTrend, formatHoursLeft, loadHistory } from '@/lib/history';
 import { processReading } from '@/lib/monitor';
 import { DEFAULT_ADMIN_PASSWORDS, securityIssues } from '@/lib/security';
-import { radius, space, useColors } from '@/theme';
-import { syncWidgets } from '@/widgets/bridge';
+import { useColors } from '@/theme';
 
-const SIM_SWITCH_MS = 20000;
+const SIM_SWITCH_MS = 1800;
 
-/** Polled every 10 seconds while Home is open. */
 async function loadDashboard() {
   const status = await api.allStatus();
   const sys = await api.sysInfo();
   const overview = await api.overview();
   const connected = await api.devices().catch(() => null);
 
-  // Log history, update known devices and raise any alerts, then keep widgets in step.
   await processReading(status, sys, connected, 2);
-  void syncWidgets(status, sys);
 
   const registry = await loadRegistry();
   const unrecognised = (connected ?? []).filter(
@@ -36,58 +54,53 @@ async function loadDashboard() {
   return { status, sys, overview, unrecognised, trend };
 }
 
-/** Slower-changing details, read once each time Home is opened. */
 async function loadExtras() {
   const wifi = await api.wifi();
   const config = await api.config();
+  const apns = await api.apns();
   const sim = config.simnum > 1 ? await api.sim() : null;
-  return { wifi, config, sim };
+  return { wifi, config, apns, sim };
 }
-
-type IconName = keyof typeof Ionicons.glyphMap;
 
 function ActionTile({
   icon,
   label,
   onPress,
   disabled,
+  badge,
 }: {
-  icon: IconName;
+  icon: ReactNode;
   label: string;
   onPress: () => void;
   disabled?: boolean;
+  badge?: string;
 }) {
   const c = useColors();
   return (
-    <Pressable
-      onPress={onPress}
+    <button
+      type="button"
+      onClick={onPress}
       disabled={disabled}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      android_ripple={{ color: c.border }}
-      style={{
-        // Three tiles to a row.
-        flexBasis: '30%',
-        flexGrow: 1,
-        alignItems: 'center',
-        gap: 6,
-        paddingVertical: space.md,
-        paddingHorizontal: space.xs,
-        borderRadius: radius.md,
-        backgroundColor: c.card,
-        borderWidth: 1,
-        borderColor: c.border,
-        opacity: disabled ? 0.5 : 1,
-      }}>
-      <Ionicons name={icon} size={22} color={c.accent} />
-      <Text numberOfLines={1} style={{ color: c.text, fontSize: 12, fontWeight: '500' }}>
+      className="relative flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[14px] border px-2 py-3 transition-opacity hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-50"
+      style={{ backgroundColor: c.card, borderColor: c.border }}
+    >
+      {badge ? (
+        <span
+          className="absolute right-1.5 top-1.5 rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase"
+          style={{ backgroundColor: c.accentSoft, color: c.accent }}
+        >
+          {badge}
+        </span>
+      ) : null}
+      <span style={{ color: c.accent }}>{icon}</span>
+      <span className="truncate text-xs font-medium" style={{ color: c.text }}>
         {label}
-      </Text>
-    </Pressable>
+      </span>
+    </button>
   );
 }
 
-export default function HomeScreen() {
+export function HomeView({ onNavigate }: { onNavigate: (route: string) => void }) {
   const c = useColors();
   const { data, error, loading, refreshing, refresh } = useRouterData(loadDashboard, {
     intervalMs: 10000,
@@ -126,9 +139,13 @@ export default function HomeScreen() {
         wifi: extras.data.wifi,
       })
     : [];
+  const apnAudit =
+    extras.data && status
+      ? analyzeApnHealth(overview?.IMSI || status.imsi, status.carrier, extras.data.apns)
+      : null;
+
   const unrecognised = data?.unrecognised ?? 0;
 
-  // With two SIM slots, offer a one-tap switch to the other one.
   const sim = extras.data?.sim ?? null;
   const otherSlot = sim && extras.data?.config.simnum === 2 ? (sim.simset === 0 ? 1 : 0) : null;
   const simNeedsPassword = extras.data?.config.simhaspwd === true;
@@ -138,27 +155,30 @@ export default function HomeScreen() {
       title: 'Restart the router?',
       message: 'Every device will lose its connection for about a minute.',
       confirmLabel: 'Restart',
-      onConfirm: () => run(api.reboot, 'The router is restarting. It will be back in about a minute.'),
+      onConfirm: () =>
+        run(api.reboot, 'The router is restarting. It will be back in about a minute.'),
     });
   }
 
   function switchSim() {
     if (otherSlot === null || !sim) return;
     if (simNeedsPassword) {
-      // Protected units ask for a SIM password; that flow lives on the full screen.
-      router.push('/settings/mobile');
+      onNavigate('/settings/mobile');
       return;
     }
     confirm({
       title: `Switch to SIM ${otherSlot + 1}?`,
-      message: 'Mobile data will be unavailable for about 20 seconds while the router switches.',
+      message: 'Mobile data will be unavailable briefly while the router switches.',
       confirmLabel: 'Switch',
       onConfirm: async () => {
         const ok = await run(async () => {
           await api.setSim(otherSlot, sim.spassw ?? '');
           await new Promise((resolve) => setTimeout(resolve, SIM_SWITCH_MS));
         }, `Now using SIM ${otherSlot + 1}`);
-        if (ok) await extras.reload();
+        if (ok) {
+          await extras.reload();
+          refresh();
+        }
       },
     });
   }
@@ -171,21 +191,37 @@ export default function HomeScreen() {
       onRefresh={() => {
         refresh();
         void extras.reload();
-      }}>
+      }}
+    >
       <LoadGate loading={loading} error={error} hasData={data !== null} onRetry={refresh}>
+        {apnAudit && apnAudit.status !== 'optimal' ? (
+          <Notice
+            tone={apnAudit.status === 'mismatch' ? 'danger' : 'warn'}
+            action={{
+              label: 'Open M6 Auto-APN Studio',
+              onPress: () => onNavigate('/studio'),
+            }}
+          >
+            {apnAudit.summary}
+          </Notice>
+        ) : null}
+
         {issues.length > 0 ? (
           <Notice
             tone={issues.some((i) => i.severity === 'high') ? 'danger' : 'warn'}
-            action={{ label: 'Review and fix', onPress: () => router.push('/security') }}>
+            action={{ label: 'Review and fix', onPress: () => onNavigate('/security') }}
+          >
             {issues.length === 1
               ? `Security: ${issues[0].title.toLowerCase()}.`
               : `${issues.length} security issues leave this hotspot easy to get into.`}
           </Notice>
         ) : null}
+
         {unrecognised > 0 ? (
           <Notice
             tone="warn"
-            action={{ label: 'See devices', onPress: () => router.push('/devices') }}>
+            action={{ label: 'See devices', onPress: () => onNavigate('/devices') }}
+          >
             {unrecognised === 1
               ? 'A new device is connected to your hotspot.'
               : `${unrecognised} new devices are connected to your hotspot.`}
@@ -193,63 +229,105 @@ export default function HomeScreen() {
         ) : null}
 
         <Card>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <View style={{ gap: space.md, flex: 1 }}>
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex min-w-0 flex-1 flex-col gap-3">
               <Pill label={connection.label} tone={connection.tone} />
-              <View style={{ gap: 2 }}>
-                <Text style={{ color: c.text, fontSize: 28, fontWeight: '700', letterSpacing: -0.5 }}>
+              <div>
+                <div
+                  className="text-[28px] font-bold leading-tight tracking-tight"
+                  style={{ color: c.text }}
+                >
                   {quality.label}
-                </Text>
-                <Text style={{ color: c.sub, fontSize: 15 }}>
+                </div>
+                <div className="text-[15px]" style={{ color: c.sub }}>
                   {quality.known ? `Signal ${status?.signalStrength} dBm` : 'No signal reading'}
-                </Text>
-              </View>
-            </View>
+                </div>
+              </div>
+            </div>
             <SignalBars level={quality.level} known={quality.known} size={64} />
-          </View>
+          </div>
         </Card>
 
-        <View style={{ flexDirection: 'row', gap: space.md }}>
+        <div className="grid grid-cols-2 gap-3">
           <Stat
-            icon="battery-half"
+            icon={<BatteryCharging className="h-5 w-5" />}
             label="Battery"
             value={battery !== null ? `${battery}%` : '—'}
             detail={batteryDetail}
-            tone={battery !== null && battery <= 15 ? 'danger' : battery !== null && battery <= 30 ? 'warn' : 'default'}
+            tone={
+              battery !== null && battery <= 15
+                ? 'danger'
+                : battery !== null && battery <= 30
+                  ? 'warn'
+                  : 'default'
+            }
           />
-          <Stat icon="phone-portrait-outline" label="Devices" value={String(deviceCount)} />
-        </View>
-        <View style={{ flexDirection: 'row', gap: space.md }}>
           <Stat
-            icon="thermometer-outline"
+            icon={<Smartphone className="h-5 w-5" />}
+            label="Devices"
+            value={String(deviceCount)}
+          />
+          <Stat
+            icon={<Thermometer className="h-5 w-5" />}
             label="Temperature"
             value={temperature !== null ? `${temperature}°C` : '—'}
           />
-          <Stat icon="time-outline" label="Uptime" value={formatUptime(sys?.sysruntime)} />
-        </View>
+          <Stat
+            icon={<Clock className="h-5 w-5" />}
+            label="Uptime"
+            value={formatUptime(sys?.sysruntime)}
+          />
+        </div>
 
         <SectionLabel>Quick actions</SectionLabel>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-          <ActionTile icon="qr-code-outline" label="Share Wi-Fi" onPress={() => router.push('/settings/wifi-share')} />
-          <ActionTile icon="locate-outline" label="Signal finder" onPress={() => router.push('/signal')} />
-          <ActionTile icon="stats-chart-outline" label="History" onPress={() => router.push('/history')} />
+        <div className="grid grid-cols-3 gap-2">
+          <ActionTile
+            icon={<Activity className="h-5.5 w-5.5" />}
+            label="M6 Studio"
+            badge="M6"
+            onPress={() => onNavigate('/studio')}
+          />
+          <ActionTile
+            icon={<QrCode className="h-5.5 w-5.5" />}
+            label="Share Wi-Fi"
+            onPress={() => onNavigate('/settings/wifi-share')}
+          />
+          <ActionTile
+            icon={<LocateFixed className="h-5.5 w-5.5" />}
+            label="Signal finder"
+            onPress={() => onNavigate('/signal')}
+          />
+          <ActionTile
+            icon={<BarChart3 className="h-5.5 w-5.5" />}
+            label="History"
+            onPress={() => onNavigate('/history')}
+          />
           {otherSlot !== null ? (
             <ActionTile
-              icon="swap-horizontal-outline"
+              icon={<ArrowLeftRight className="h-5.5 w-5.5" />}
               label={`Use SIM ${otherSlot + 1}`}
               onPress={switchSim}
               disabled={busy}
             />
           ) : null}
-          <ActionTile icon="save-outline" label="Backup" onPress={() => router.push('/settings/backup')} />
-          <ActionTile icon="refresh" label="Restart" onPress={restart} disabled={busy} />
-        </View>
+          <ActionTile
+            icon={<Save className="h-5.5 w-5.5" />}
+            label="Backup"
+            onPress={() => onNavigate('/settings/backup')}
+          />
+          <ActionTile
+            icon={<RefreshCw className="h-5.5 w-5.5" />}
+            label="Restart"
+            onPress={restart}
+            disabled={busy}
+          />
+        </div>
 
-        <Card style={{ paddingVertical: space.xs }}>
+        <Card className="py-1">
           <Row label="Wi-Fi hotspot" value={status?.wifiapstatus === 'on' ? 'On' : 'Off'} />
           <Row label="Network name" value={overview?.SSID} />
           <Row label="SIM card" value={simOk ? 'Ready' : 'Not detected'} />
-          <Row label="WAN IP" value={overview?.WANIP} />
+          <Row label="WAN IP" value={overview?.WANIP} mono />
           <Row label="Router time" value={sys?.systime} last />
         </Card>
       </LoadGate>

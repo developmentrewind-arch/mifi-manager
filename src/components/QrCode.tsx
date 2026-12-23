@@ -1,10 +1,7 @@
 import { useMemo } from 'react';
-import { Text, View } from 'react-native';
-import Svg, { Path, Rect } from 'react-native-svg';
 
 import { qrMatrix } from '@/lib/wifi-qr';
 
-/** Blank border, in modules, that scanners need around a code. */
 const QUIET_ZONE = 4;
 
 interface QrCodeProps {
@@ -12,7 +9,6 @@ interface QrCodeProps {
   size: number;
 }
 
-/** A QR code. Always black on white, whatever the theme, so cameras read it reliably. */
 export function QrCode({ value, size }: QrCodeProps) {
   const drawing = useMemo(() => {
     try {
@@ -26,37 +22,31 @@ export function QrCode({ value, size }: QrCodeProps) {
       });
       return { total, path };
     } catch {
-      // The library throws when the text is too long to fit in a code.
       return null;
     }
   }, [value]);
 
   if (!drawing) {
     return (
-      <View
-        style={{
-          width: size,
-          height: size,
-          alignItems: 'center',
-          justifyContent: 'center',
-          backgroundColor: '#FFFFFF',
-          padding: 16,
-        }}>
-        <Text style={{ color: '#0F172A', textAlign: 'center' }}>
-          These details are too long to fit in a QR code.
-        </Text>
-      </View>
+      <div
+        className="flex items-center justify-center bg-white p-4 text-center text-sm text-slate-900"
+        style={{ width: size, height: size }}
+      >
+        These details are too long to fit in a QR code.
+      </div>
     );
   }
 
   return (
-    <Svg
+    <svg
       width={size}
       height={size}
       viewBox={`0 0 ${drawing.total} ${drawing.total}`}
-      accessibilityLabel="QR code for joining the Wi-Fi network">
-      <Rect x={0} y={0} width={drawing.total} height={drawing.total} fill="#FFFFFF" />
-      <Path d={drawing.path} fill="#000000" />
-    </Svg>
+      role="img"
+      aria-label="QR code for joining the Wi-Fi network"
+    >
+      <rect x={0} y={0} width={drawing.total} height={drawing.total} fill="#FFFFFF" />
+      <path d={drawing.path} fill="#000000" />
+    </svg>
   );
 }

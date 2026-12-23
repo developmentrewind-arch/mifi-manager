@@ -1,5 +1,3 @@
-import * as SecureStore from 'expo-secure-store';
-
 import { api } from './api';
 import { replaceHost } from './client';
 import { errorMessage } from './format';
@@ -114,7 +112,6 @@ export function diffBackup(backup: BackupData, current: BackupData): Section[] {
   ) {
     changed.add('dhcp');
   }
-  // The hotspot's on/off state is deliberately not restored: a restore must never switch it off.
   if (
     b.wifi.wifissid !== c.wifi.wifissid ||
     b.wifi.wifipass !== c.wifi.wifipass ||
@@ -130,7 +127,6 @@ export function diffBackup(backup: BackupData, current: BackupData): Section[] {
 export interface RestoreResult {
   applied: Section[];
   skipped: { section: Section; reason: string }[];
-  /** Set when a step failed; later steps were not attempted. */
   failed: { section: Section; message: string } | null;
 }
 
@@ -190,7 +186,7 @@ export async function restoreBackup(
   return result;
 }
 
-/* ---------- Storage (encrypted, because backups contain the Wi-Fi password) ---------- */
+/* ---------- Storage (browser localStorage) ---------- */
 
 const INDEX_KEY = 'mifi_backups';
 const itemKey = (id: string) => `mifi_backup_${id}`;
@@ -198,7 +194,7 @@ export const MAX_BACKUPS = 10;
 
 async function readIndex(): Promise<string[]> {
   try {
-    const raw = await SecureStore.getItemAsync(INDEX_KEY);
+    const raw = localStorage.getItem(INDEX_KEY);
     const ids = raw ? (JSON.parse(raw) as unknown) : [];
     return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [];
   } catch {
@@ -211,7 +207,7 @@ export async function listBackups(): Promise<Backup[]> {
   const backups: Backup[] = [];
   for (const id of await readIndex()) {
     try {
-      const raw = await SecureStore.getItemAsync(itemKey(id));
+      const raw = localStorage.getItem(itemKey(id));
       const parsed = raw ? parseBackupText(raw) : null;
       if (parsed) backups.push({ ...parsed, id });
     } catch {
@@ -226,14 +222,14 @@ export async function saveBackup(backup: Backup): Promise<void> {
   if (ids.length >= MAX_BACKUPS) {
     throw new Error(`You can keep up to ${MAX_BACKUPS} backups. Delete one first.`);
   }
-  await SecureStore.setItemAsync(itemKey(backup.id), JSON.stringify(backup));
-  await SecureStore.setItemAsync(INDEX_KEY, JSON.stringify([...ids, backup.id]));
+  localStorage.setItem(itemKey(backup.id), JSON.stringify(backup));
+  localStorage.setItem(INDEX_KEY, JSON.stringify([...ids, backup.id]));
 }
 
 export async function deleteBackup(id: string): Promise<void> {
   const ids = (await readIndex()).filter((existing) => existing !== id);
-  await SecureStore.setItemAsync(INDEX_KEY, JSON.stringify(ids));
-  await SecureStore.deleteItemAsync(itemKey(id));
+  localStorage.setItem(INDEX_KEY, JSON.stringify(ids));
+  localStorage.removeItem(itemKey(id));
 }
 
 /* ---------- Export / import as text ---------- */

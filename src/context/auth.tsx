@@ -8,16 +8,14 @@ interface AuthState {
   status: Status;
   host: string;
   username: string;
-  /** Last "Remember me" choice, used to pre-set the switch on the sign-in screen. */
+  mode: client.ConnectionMode;
   remember: boolean;
-  /** Shown on the sign-in screen when the app had to sign the user out itself. */
   notice: string | null;
 }
 
 interface AuthApi extends AuthState {
   signIn: (creds: client.Credentials, remember: boolean) => Promise<void>;
   signOut: () => Promise<void>;
-  /** Update the displayed router address after it has been changed. */
   setHost: (host: string) => void;
 }
 
@@ -34,11 +32,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     status: 'loading',
     host: client.DEFAULT_HOST,
     username: 'admin',
+    mode: 'simulator',
     remember: true,
     notice: null,
   });
 
-  // Restore a remembered login without asking for the password again.
   useEffect(() => {
     let cancelled = false;
     client.hydrate().then((stored) => {
@@ -47,6 +45,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         status: client.hasCredentials() ? 'signedIn' : 'signedOut',
         host: stored?.host ?? client.DEFAULT_HOST,
         username: stored?.username ?? 'admin',
+        mode: stored?.mode ?? 'simulator',
         remember: stored?.remember ?? true,
         notice: null,
       });
@@ -56,7 +55,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  // A saved password that the router now rejects sends the user back to sign in.
   useEffect(
     () =>
       client.onAuthLost(() => {
@@ -75,6 +73,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       status: 'signedIn',
       host: client.currentHost(),
       username: creds.username,
+      mode: creds.mode ?? 'simulator',
       remember,
       notice: null,
     });

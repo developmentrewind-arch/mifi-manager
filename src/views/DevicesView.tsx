@@ -1,6 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
-import { Pressable, Text, View } from 'react-native';
+import { ChevronRight, HelpCircle, Network, Wifi, WifiOff } from 'lucide-react';
 
 import { ListCard, LoadGate, Notice, Screen, SectionLabel } from '@/components/ui';
 import { useRouterData } from '@/hooks/useRouterData';
@@ -8,11 +6,10 @@ import { api } from '@/lib/api';
 import { displayName, type KnownDevice, normalizeMac } from '@/lib/devices';
 import { formatRelative } from '@/lib/format';
 import { noteConnected } from '@/lib/monitor';
-import { radius, space, useColors } from '@/theme';
+import { useColors } from '@/theme';
 
 async function loadDevices() {
   const connected = await api.devices();
-  // Remember who is here (and announce anyone new) before showing the list.
   const { registry } = await noteConnected(connected);
   const onlineMacs = new Set(connected.map((d) => normalizeMac(d.devmac)));
   const online = connected
@@ -29,75 +26,68 @@ function DeviceRow({
   online,
   last,
   now,
+  onSelect,
 }: {
   device: KnownDevice;
   online: boolean;
   last: boolean;
   now: number;
+  onSelect: () => void;
 }) {
   const c = useColors();
   const wired = device.type !== '' && device.type.toUpperCase() !== 'WIFI';
   const isNew = !device.trusted;
 
   return (
-    <Pressable
-      onPress={() =>
-        router.push({
-          pathname: '/device/[mac]',
-          params: { mac: device.mac, online: online ? '1' : '0' },
-        })
-      }
-      android_ripple={{ color: c.border }}
-      style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: space.md,
-        padding: space.lg,
-        borderBottomWidth: last ? 0 : 1,
-        borderBottomColor: c.border,
-      }}>
-      <View
+    <button
+      type="button"
+      onClick={onSelect}
+      className="flex w-full cursor-pointer items-center gap-3 p-4 text-left transition-colors hover:bg-black/[0.03] dark:hover:bg-white/[0.03]"
+      style={{ borderBottom: last ? 'none' : `1px solid ${c.border}` }}
+    >
+      <div
+        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px]"
         style={{
-          width: 40,
-          height: 40,
-          borderRadius: radius.md,
           backgroundColor: isNew ? c.warnSoft : online ? c.accentSoft : c.input,
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}>
-        <Ionicons
-          name={isNew ? 'help' : wired ? 'git-network-outline' : 'wifi'}
-          size={20}
-          color={isNew ? c.warn : online ? c.accent : c.faint}
-        />
-      </View>
-      <View style={{ flex: 1, gap: 2 }}>
-        <Text numberOfLines={1} style={{ color: c.text, fontSize: 16, fontWeight: '600' }}>
+          color: isNew ? c.warn : online ? c.accent : c.faint,
+        }}
+      >
+        {isNew ? (
+          <HelpCircle className="h-5 w-5" />
+        ) : wired ? (
+          <Network className="h-5 w-5" />
+        ) : (
+          <Wifi className="h-5 w-5" />
+        )}
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-base font-semibold" style={{ color: c.text }}>
           {displayName(device)}
-        </Text>
-        <Text numberOfLines={1} style={{ color: c.sub, fontSize: 13 }}>
+        </div>
+        <div className="truncate text-[13px]" style={{ color: c.sub }}>
           {online
             ? `${device.lastIp} · ${device.mac.toUpperCase()}`
             : `Last seen ${formatRelative(device.lastSeen, now)}`}
-        </Text>
-      </View>
+        </div>
+      </div>
       {isNew ? (
-        <View
-          style={{
-            paddingHorizontal: 8,
-            paddingVertical: 3,
-            borderRadius: radius.pill,
-            backgroundColor: c.warnSoft,
-          }}>
-          <Text style={{ color: c.warn, fontSize: 11, fontWeight: '700' }}>NEW</Text>
-        </View>
+        <span
+          className="rounded-full px-2 py-0.5 text-[11px] font-bold"
+          style={{ backgroundColor: c.warnSoft, color: c.warn }}
+        >
+          NEW
+        </span>
       ) : null}
-      <Ionicons name="chevron-forward" size={18} color={c.faint} />
-    </Pressable>
+      <ChevronRight className="h-4.5 w-4.5 shrink-0" style={{ color: c.faint }} />
+    </button>
   );
 }
 
-export default function DevicesScreen() {
+export function DevicesView({
+  onSelectDevice,
+}: {
+  onSelectDevice: (mac: string, online: boolean) => void;
+}) {
   const c = useColors();
   const { data, error, loading, refreshing, refresh } = useRouterData(loadDevices, {
     intervalMs: 15000,
@@ -112,21 +102,24 @@ export default function DevicesScreen() {
       title="Devices"
       subtitle={data ? `${online.length} connected` : undefined}
       refreshing={refreshing}
-      onRefresh={refresh}>
+      onRefresh={refresh}
+    >
       <LoadGate loading={loading} error={error} hasData={data !== null} onRetry={refresh}>
         {unrecognised > 0 ? (
           <Notice tone="warn">
             {unrecognised === 1
-              ? '1 connected device is new. Tap it to name it and mark it as trusted.'
-              : `${unrecognised} connected devices are new. Tap each one to name it and mark it as trusted.`}
+              ? '1 connected device is new. Click it to name it and mark it as trusted.'
+              : `${unrecognised} connected devices are new. Click each one to name it and mark it as trusted.`}
           </Notice>
         ) : null}
 
         {online.length === 0 ? (
-          <View style={{ alignItems: 'center', paddingVertical: 40, gap: space.md }}>
-            <Ionicons name="wifi-outline" size={40} color={c.faint} />
-            <Text style={{ color: c.sub, fontSize: 15 }}>No devices are connected</Text>
-          </View>
+          <div className="flex flex-col items-center gap-3 py-10">
+            <WifiOff className="h-10 w-10" style={{ color: c.faint }} />
+            <p className="text-[15px]" style={{ color: c.sub }}>
+              No devices are connected
+            </p>
+          </div>
         ) : (
           <ListCard>
             {online.map((device, i) => (
@@ -136,6 +129,7 @@ export default function DevicesScreen() {
                 online
                 last={i === online.length - 1}
                 now={now}
+                onSelect={() => onSelectDevice(device.mac, true)}
               />
             ))}
           </ListCard>
@@ -152,6 +146,7 @@ export default function DevicesScreen() {
                   online={false}
                   last={i === offline.length - 1}
                   now={now}
+                  onSelect={() => onSelectDevice(device.mac, false)}
                 />
               ))}
             </ListCard>

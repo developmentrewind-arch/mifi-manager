@@ -1,7 +1,5 @@
-import * as Clipboard from 'expo-clipboard';
-import { router, useLocalSearchParams } from 'expo-router';
+import { Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Text } from 'react-native';
 
 import { useToast } from '@/components/toast';
 import { Button, Card, Field, Notice, Row, Screen, ToggleRow } from '@/components/ui';
@@ -14,14 +12,20 @@ import {
   updateDevice,
 } from '@/lib/devices';
 import { formatDateTime, formatRelative } from '@/lib/format';
-import { space, useColors } from '@/theme';
+import { useColors } from '@/theme';
 
-export default function DeviceScreen() {
+export function DeviceDetailView({
+  mac: rawMac,
+  online,
+  onBack,
+}: {
+  mac: string;
+  online: boolean;
+  onBack: () => void;
+}) {
   const c = useColors();
   const toast = useToast();
-  const params = useLocalSearchParams<{ mac: string; online?: string }>();
-  const mac = normalizeMac(String(params.mac ?? ''));
-  const online = params.online === '1';
+  const mac = normalizeMac(rawMac);
 
   const [device, setDevice] = useState<KnownDevice | null>(null);
   const [missing, setMissing] = useState(false);
@@ -43,12 +47,12 @@ export default function DeviceScreen() {
 
   if (missing) {
     return (
-      <Screen>
+      <Screen title="Device" onBack={onBack}>
         <Notice tone="warn">This device is no longer in the list.</Notice>
       </Screen>
     );
   }
-  if (!device) return <Screen>{null}</Screen>;
+  if (!device) return <Screen title="Device" onBack={onBack}>{null}</Screen>;
 
   const nameChanged = nickname.trim() !== (device.nickname ?? '');
 
@@ -73,20 +77,20 @@ export default function DeviceScreen() {
       destructive: true,
       onConfirm: async () => {
         await forgetDevice(mac);
-        router.back();
+        onBack();
       },
     });
   }
 
   async function copy(label: string, value: string) {
-    await Clipboard.setStringAsync(value);
+    await navigator.clipboard.writeText(value);
     toast.success(`${label} copied`);
   }
 
   const now = Date.now();
 
   return (
-    <Screen>
+    <Screen title={device.nickname || device.name || 'Device'} onBack={onBack}>
       {!device.trusted ? (
         <Notice tone="warn">
           This device connected for the first time recently. If you recognise it, mark it as trusted.
@@ -94,13 +98,12 @@ export default function DeviceScreen() {
         </Notice>
       ) : null}
 
-      <Card style={{ gap: space.lg }}>
+      <Card className="flex flex-col gap-4">
         <Field
           label="Name"
           value={nickname}
           onChangeText={setNickname}
           placeholder={device.name || 'Give this device a name'}
-          autoCapitalize="words"
           maxLength={40}
           hint={device.name ? `Reports itself as “${device.name}”.` : 'This device does not report a name.'}
         />
@@ -113,24 +116,41 @@ export default function DeviceScreen() {
         />
       </Card>
 
-      <Card style={{ paddingVertical: space.xs }}>
-        <Row label="Status" value={online ? 'Connected now' : `Last seen ${formatRelative(device.lastSeen, now)}`} />
-        <Row label="IP address" value={device.lastIp} onLongPress={() => copy('IP address', device.lastIp)} />
+      <Card className="py-1">
+        <Row
+          label="Status"
+          value={online ? 'Connected now' : `Last seen ${formatRelative(device.lastSeen, now)}`}
+        />
+        <Row
+          label="IP address"
+          value={device.lastIp}
+          mono
+          onCopy={() => void copy('IP address', device.lastIp)}
+        />
         <Row
           label="MAC address"
           value={device.mac.toUpperCase()}
-          onLongPress={() => copy('MAC address', device.mac.toUpperCase())}
+          mono
+          onCopy={() => void copy('MAC address', device.mac.toUpperCase())}
         />
-        <Row label="Connection" value={device.type === 'WIFI' ? 'Wi-Fi' : device.type || null} />
+        <Row
+          label="Connection"
+          value={device.type === 'WIFI' ? 'Wi-Fi' : device.type || null}
+        />
         <Row label="First seen" value={formatDateTime(device.firstSeen)} last />
       </Card>
 
-      <Text style={{ color: c.faint, fontSize: 13, lineHeight: 18 }}>
+      <p className="text-[13px] leading-relaxed" style={{ color: c.faint }}>
         Many phones use a different, random MAC address for each network or after a reset, so one
         phone can appear here more than once. The router has no way to block a single device.
-      </Text>
+      </p>
 
-      <Button title="Forget this device" variant="danger" icon="trash-outline" onPress={forget} />
+      <Button
+        title="Forget this device"
+        variant="danger"
+        icon={<Trash2 className="h-4.5 w-4.5" />}
+        onPress={forget}
+      />
     </Screen>
   );
 }

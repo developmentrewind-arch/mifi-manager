@@ -1,14 +1,18 @@
-import { useFocusEffect } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
-import { Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { type ChartPoint, LineChart } from '@/components/LineChart';
-import { downsample } from '@/lib/chart';
 import { Button, Card, Chips, Notice, Screen } from '@/components/ui';
 import { confirm } from '@/hooks/useAction';
+import { downsample } from '@/lib/chart';
 import { formatClock, formatDateTime } from '@/lib/format';
-import { batteryTrend, clearHistory, formatHoursLeft, loadHistory, type Sample } from '@/lib/history';
-import { space, useColors } from '@/theme';
+import {
+  batteryTrend,
+  clearHistory,
+  formatHoursLeft,
+  loadHistory,
+  type Sample,
+} from '@/lib/history';
+import { useColors } from '@/theme';
 
 const RANGES = [
   { value: '1', label: '1 hour' },
@@ -16,7 +20,6 @@ const RANGES = [
   { value: '24', label: '24 hours' },
 ] as const;
 
-/** Most points a chart draws; about one for every three pixels of a phone-width plot. */
 const MAX_DRAWN_POINTS = 90;
 
 type Metric = 'signal' | 'battery' | 'temp' | 'devices';
@@ -26,7 +29,6 @@ const METRICS: {
   title: string;
   unit: string;
   yRange?: [number, number];
-  /** Words for the smallest and largest value, where "low" and "high" would mislead. */
   extremes: [string, string];
   note?: string;
 }[] = [
@@ -66,8 +68,6 @@ function MetricCard({
     () => series(samples, metric.key).filter((p) => p.t >= domain[0] && p.t <= domain[1]),
     [samples, metric.key, domain]
   );
-  // Longer ranges are averaged into buckets so the line shows the trend, not minute-to-minute
-  // jitter. A gap must outlast both five minutes and two buckets before the line is broken.
   const bucketMs = (domain[1] - domain[0]) / MAX_DRAWN_POINTS;
   const drawn = useMemo(() => downsample(points, domain, MAX_DRAWN_POINTS), [points, domain]);
   const maxGapMs = Math.max(5 * 60 * 1000, bucketMs * 2.5);
@@ -90,21 +90,31 @@ function MetricCard({
   }, [points]);
 
   return (
-    <Card style={{ gap: space.md }}>
-      <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }}>
-        <View style={{ gap: 2 }}>
-          <Text style={{ color: c.sub, fontSize: 14, fontWeight: '600' }}>{metric.title}</Text>
-          {metric.note ? <Text style={{ color: c.faint, fontSize: 12 }}>{metric.note}</Text> : null}
-        </View>
-        <View style={{ alignItems: 'flex-end' }}>
-          <Text style={{ color: c.text, fontSize: 24, fontWeight: '700', letterSpacing: -0.3 }}>
+    <Card className="flex flex-col gap-3">
+      <div className="flex items-end justify-between gap-3">
+        <div>
+          <div className="text-sm font-semibold" style={{ color: c.sub }}>
+            {metric.title}
+          </div>
+          {metric.note ? (
+            <div className="text-xs" style={{ color: c.faint }}>
+              {metric.note}
+            </div>
+          ) : null}
+        </div>
+        <div className="text-right">
+          <div className="tabular-nums text-2xl font-bold tracking-tight" style={{ color: c.text }}>
             {shown ? format(shown.v) : '—'}
-          </Text>
-          <Text style={{ color: c.faint, fontSize: 12 }}>
-            {inspected ? formatDateTime(inspected.t) : latest ? `Latest, ${formatClock(latest.t)}` : 'No readings'}
-          </Text>
-        </View>
-      </View>
+          </div>
+          <div className="text-xs" style={{ color: c.faint }}>
+            {inspected
+              ? formatDateTime(inspected.t)
+              : latest
+                ? `Latest, ${formatClock(latest.t)}`
+                : 'No readings'}
+          </div>
+        </div>
+      </div>
 
       {points.length >= 2 && stats ? (
         <>
@@ -116,18 +126,18 @@ function MetricCard({
             formatValue={axisFormat}
             formatTime={formatClock}
             onInspect={setInspected}
-            accessibilityLabel={`${metric.title} chart. Latest ${format(latest.v)}. ${metric.extremes[0]} ${format(stats.min)}, ${metric.extremes[1].toLowerCase()} ${format(stats.max)}.`}
+            accessibilityLabel={`${metric.title} chart. Latest ${format(latest.v)}.`}
           />
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+          <div className="grid grid-cols-3 text-center">
             <Summary label={metric.extremes[0]} value={format(stats.min)} />
             <Summary label="Average" value={format(stats.mean)} />
             <Summary label={metric.extremes[1]} value={format(stats.max)} />
-          </View>
+          </div>
         </>
       ) : (
-        <Text style={{ color: c.faint, fontSize: 13, paddingVertical: space.lg, textAlign: 'center' }}>
+        <p className="py-5 text-center text-[13px]" style={{ color: c.faint }}>
           Not enough readings in this period yet.
-        </Text>
+        </p>
       )}
     </Card>
   );
@@ -136,14 +146,18 @@ function MetricCard({
 function Summary({ label, value }: { label: string; value: string }) {
   const c = useColors();
   return (
-    <View style={{ alignItems: 'center', flex: 1 }}>
-      <Text style={{ color: c.text, fontSize: 15, fontWeight: '600' }}>{value}</Text>
-      <Text style={{ color: c.faint, fontSize: 12 }}>{label}</Text>
-    </View>
+    <div>
+      <div className="tabular-nums text-[15px] font-semibold" style={{ color: c.text }}>
+        {value}
+      </div>
+      <div className="text-xs" style={{ color: c.faint }}>
+        {label}
+      </div>
+    </div>
   );
 }
 
-export default function HistoryScreen() {
+export function HistoryView({ onBack }: { onBack: () => void }) {
   const c = useColors();
   const [samples, setSamples] = useState<Sample[]>([]);
   const [range, setRange] = useState<(typeof RANGES)[number]['value']>('6');
@@ -154,14 +168,11 @@ export default function HistoryScreen() {
     setNow(Date.now());
   }, []);
 
-  // Pick up new readings while the screen stays open (one is logged about every minute).
-  useFocusEffect(
-    useCallback(() => {
-      void reload();
-      const id = setInterval(() => void reload(), 30000);
-      return () => clearInterval(id);
-    }, [reload])
-  );
+  useEffect(() => {
+    void reload();
+    const id = setInterval(() => void reload(), 30000);
+    return () => clearInterval(id);
+  }, [reload]);
 
   const domain = useMemo<[number, number]>(
     () => [now - Number(range) * 3_600_000, now],
@@ -172,7 +183,7 @@ export default function HistoryScreen() {
   function clear() {
     confirm({
       title: 'Clear history?',
-      message: 'All recorded readings on this phone will be deleted. The router is not affected.',
+      message: 'All recorded readings in this browser will be deleted. The router is not affected.',
       confirmLabel: 'Clear',
       destructive: true,
       onConfirm: async () => {
@@ -183,7 +194,7 @@ export default function HistoryScreen() {
   }
 
   return (
-    <Screen>
+    <Screen title="History" onBack={onBack}>
       <Chips options={RANGES} value={range} onChange={setRange} />
 
       {trend?.state === 'draining' ? (
@@ -195,12 +206,13 @@ export default function HistoryScreen() {
       ) : null}
 
       {samples.length === 0 ? (
-        <Card style={{ gap: space.sm }}>
-          <Text style={{ color: c.text, fontSize: 16, fontWeight: '600' }}>No history yet</Text>
-          <Text style={{ color: c.sub, fontSize: 14, lineHeight: 20 }}>
-            A reading is saved about once a minute while the app is open, and every 15 minutes or so in
-            the background when alerts are switched on.
-          </Text>
+        <Card className="flex flex-col gap-2">
+          <div className="text-base font-semibold" style={{ color: c.text }}>
+            No history yet
+          </div>
+          <p className="text-sm leading-relaxed" style={{ color: c.sub }}>
+            A reading is saved about once a minute while the app is open.
+          </p>
         </Card>
       ) : (
         METRICS.map((metric) => (
@@ -210,10 +222,10 @@ export default function HistoryScreen() {
 
       {samples.length > 0 ? (
         <>
-          <Text style={{ color: c.faint, fontSize: 13, textAlign: 'center', lineHeight: 18 }}>
-            Touch and drag on a chart to read any point. Gaps mean no reading was taken, for example
-            while this phone was away from the hotspot.
-          </Text>
+          <p className="text-center text-[13px] leading-relaxed" style={{ color: c.faint }}>
+            Hover or drag across a chart to inspect any point. Gaps mean no reading was taken during
+            that span.
+          </p>
           <Button title="Clear history" variant="secondary" onPress={clear} />
         </>
       ) : null}

@@ -1,33 +1,24 @@
-import * as SecureStore from 'expo-secure-store';
+import { handleSimulatedCommand } from './simulator';
 
 /**
- * Low-level client for the hotspot's JSON API.
- *
- * Every command is a POST to `http://<host>/himiapi/json` with `{ cmdid, ...args, sessionId }`.
- * The device answers `{ reply: "ok", ... }`, `{ reply: "SessionOut" }` when the session is
- * missing or expired, and `{ reply: "error" }` when it refuses (for login: wrong credentials).
- *
- * The router's web server is single-threaded and locks up under bursts, so requests are
- * strictly serialised with a short pause between them.
+ * Low-level client for the hotspot's JSON API (`http://<host>/himiapi/json`),
+ * adapted for web browsers with both Direct Router HTTP and Virtual M6 Simulator modes.
  */
 
 export const DEFAULT_HOST = '192.168.100.1';
 
 const AUTH_KEY = 'mifi_auth';
 const SESSION_KEY = 'mifi_session';
-const REQUEST_GAP_MS = 150;
+const REQUEST_GAP_MS = 120;
 const DEFAULT_TIMEOUT_MS = 8000;
 
+export type ConnectionMode = 'simulator' | 'direct';
+
 export type RouterErrorKind =
-  /** Could not reach the router at all (wrong Wi-Fi, out of range, timed out). */
   | 'network'
-  /** Reached it, but it sent nothing usable back. */
   | 'busy'
-  /** The router refused the username or password. */
   | 'auth'
-  /** No password available to sign in with. */
   | 'no-credentials'
-  /** The router understood the command and refused it. */
   | 'rejected';
 
 export class RouterError extends Error {
@@ -44,14 +35,26 @@ export interface Credentials {
   host: string;
   username: string;
   password: string;
+  mode?: ConnectionMode;
 }
 
 export interface StoredAuth {
   host: string;
   username: string;
-  /** Present only when "Remember me" was on. */
   password?: string;
   remember: boolean;
+  mode: ConnectionMode;
+}
+
+export interface ApiTraceEntry {
+  id: number;
+  timestamp: number;
+  cmdid: string;
+  mode: ConnectionMode;
+  durationMs: number;
+  reply: string;
+  requestPayload: Record<string, unknown>;
+  responsePayload: Record<string, unknown>;
 }
 
 type ApiResponse = { reply?: string; [key: string]: unknown };
@@ -61,8 +64,34 @@ let session = '';
 let hydrated = false;
 let chain: Promise<unknown> = Promise.resolve();
 const authLostListeners = new Set<() => void>();
+const traceListeners = new Set<() => void>();
+let traceSeq = 1;
+const traceBuffer: ApiTraceEntry[] = [];
+const MAX_TRACE = 50;
 
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+function recordTrace(entry: Omit<ApiTraceEntry, 'id'>) {
+  traceBuffer.unshift({ ...entry, id: traceSeq++ });
+  if (traceBuffer.length > MAX_TRACE) traceBuffer.length = MAX_TRACE;
+  traceListeners.forEach((fn) => fn());
+}
+
+export function getApiTrace(): ApiTraceEntry[] {
+  return [...traceBuffer];
+}
+
+export function clearApiTrace(): void {
+  traceBuffer.length = 0;
+  traceListeners.forEach((fn) => fn());
+}
+
+export function onApiTrace(listener: () => void): () => void {
+  traceListeners.add(listener);
+  return () => {
+    traceListeners.delete(listener);
+  };
+}
 
 /** Runs jobs one at a time, in order, regardless of whether earlier ones failed. */
 function enqueue<T>(job: () => Promise<T>): Promise<T> {
@@ -86,8 +115,26 @@ async function post(
   host: string,
   body: Record<string, unknown>,
   sessionId: string,
-  timeoutMs: number
+  timeoutMs: number,
+  mode: ConnectionMode
 ): Promise<ApiResponse> {
+  const started = performance.now();
+  const cmdid = String(body.cmdid ?? '');
+
+  if (mode === 'simulator') {
+    const res = await handleSimulatedCommand(body, sessionId);
+    recordTrace({
+      timestamp: Date.now(),
+      cmdid,
+      mode,
+      durationMs: Math.round(performance.now() - started),
+      reply: String(res.reply ?? 'unknown'),
+      requestPayload: { ...body, sessionId: sessionId ? '***' : '' },
+      responsePayload: res,
+    });
+    return res;
+  }
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   let text: string;
@@ -104,9 +151,20 @@ async function post(
     });
     text = await res.text();
   } catch {
+    recordTrace({
+      timestamp: Date.now(),
+      cmdid,
+      mode,
+      durationMs: Math.round(performance.now() - started),
+      reply: 'network-error',
+      requestPayload: { ...body, sessionId: sessionId ? '***' : '' },
+      responsePayload: { error: 'Network/CORS unreachable from browser' },
+    });
     throw new RouterError(
       'network',
-      "Can't reach the router. Make sure this phone is connected to the hotspot's Wi-Fi."
+      "Can't reach the router at http://" +
+        host +
+        ". Browsers block HTTP LAN requests from HTTPS pages unless running locally on the hotspot Wi-Fi — or switch to Demo M6 Simulator mode."
     );
   } finally {
     clearTimeout(timer);
@@ -116,7 +174,17 @@ async function post(
     throw new RouterError('busy', 'The router is busy and did not answer. Try again in a moment.');
   }
   try {
-    return JSON.parse(text) as ApiResponse;
+    const parsed = JSON.parse(text) as ApiResponse;
+    recordTrace({
+      timestamp: Date.now(),
+      cmdid,
+      mode,
+      durationMs: Math.round(performance.now() - started),
+      reply: String(parsed.reply ?? 'unknown'),
+      requestPayload: { ...body, sessionId: sessionId ? '***' : '' },
+      responsePayload: parsed,
+    });
+    return parsed;
   } catch {
     throw new RouterError('busy', 'The router sent an answer the app could not read.');
   }
@@ -127,7 +195,8 @@ async function login(creds: Credentials, timeoutMs: number): Promise<string> {
     creds.host,
     { cmdid: 'login', username: creds.username, password: creds.password },
     '',
-    timeoutMs
+    timeoutMs,
+    creds.mode ?? 'simulator'
   );
   if (res.reply === 'ok' && typeof res.session === 'string' && res.session) {
     return res.session;
@@ -139,18 +208,18 @@ async function saveSession(host: string, value: string): Promise<void> {
   session = value;
   try {
     if (value) {
-      await SecureStore.setItemAsync(SESSION_KEY, JSON.stringify({ host, session: value }));
+      localStorage.setItem(SESSION_KEY, JSON.stringify({ host, session: value }));
     } else {
-      await SecureStore.deleteItemAsync(SESSION_KEY);
+      localStorage.removeItem(SESSION_KEY);
     }
   } catch {
-    // The session is only a cache; losing it costs one extra login.
+    // ignore
   }
 }
 
 export async function readStoredAuth(): Promise<StoredAuth | null> {
   try {
-    const raw = await SecureStore.getItemAsync(AUTH_KEY);
+    const raw = localStorage.getItem(AUTH_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<StoredAuth>;
     if (typeof parsed.host !== 'string' || typeof parsed.username !== 'string') return null;
@@ -159,6 +228,7 @@ export async function readStoredAuth(): Promise<StoredAuth | null> {
       username: parsed.username,
       password: typeof parsed.password === 'string' ? parsed.password : undefined,
       remember: parsed.remember === true,
+      mode: parsed.mode === 'direct' ? 'direct' : 'simulator',
     };
   } catch {
     return null;
@@ -166,21 +236,26 @@ export async function readStoredAuth(): Promise<StoredAuth | null> {
 }
 
 async function writeStoredAuth(auth: StoredAuth): Promise<void> {
-  await SecureStore.setItemAsync(AUTH_KEY, JSON.stringify(auth));
+  try {
+    localStorage.setItem(AUTH_KEY, JSON.stringify(auth));
+  } catch {
+    // ignore
+  }
 }
 
-/**
- * Loads the saved login (if any) into memory. Safe to call repeatedly; the app and the
- * widget task both call it before talking to the router.
- */
 export async function hydrate(): Promise<StoredAuth | null> {
   const stored = await readStoredAuth();
   if (!hydrated) {
     hydrated = true;
     if (stored?.remember && stored.password) {
-      credentials = { host: stored.host, username: stored.username, password: stored.password };
+      credentials = {
+        host: stored.host,
+        username: stored.username,
+        password: stored.password,
+        mode: stored.mode,
+      };
       try {
-        const raw = await SecureStore.getItemAsync(SESSION_KEY);
+        const raw = localStorage.getItem(SESSION_KEY);
         const saved = raw ? (JSON.parse(raw) as { host?: string; session?: string }) : null;
         if (saved?.host === stored.host && typeof saved.session === 'string') {
           session = saved.session;
@@ -197,7 +272,10 @@ export function hasCredentials(): boolean {
   return credentials !== null;
 }
 
-/** True when the password in use is one of `candidates` (without exposing the password). */
+export function currentMode(): ConnectionMode {
+  return credentials?.mode ?? 'simulator';
+}
+
 export function passwordIsOneOf(candidates: string[]): boolean {
   return credentials !== null && candidates.includes(credentials.password);
 }
@@ -206,9 +284,9 @@ export function currentHost(): string {
   return credentials?.host ?? DEFAULT_HOST;
 }
 
-/** Signs in with credentials the user just typed. Throws `RouterError` on failure. */
 export function signIn(input: Credentials, remember: boolean): Promise<void> {
-  const creds: Credentials = { ...input, host: normalizeHost(input.host) };
+  const mode: ConnectionMode = input.mode ?? 'simulator';
+  const creds: Credentials = { ...input, host: normalizeHost(input.host), mode };
   return enqueue(async () => {
     const token = await login(creds, DEFAULT_TIMEOUT_MS);
     hydrated = true;
@@ -219,38 +297,40 @@ export function signIn(input: Credentials, remember: boolean): Promise<void> {
       username: creds.username,
       password: remember ? creds.password : undefined,
       remember,
+      mode,
     });
   });
 }
 
-/** Drops the saved password so the next launch asks for it again. */
 async function forgetPassword(): Promise<void> {
   const stored = await readStoredAuth();
   const host = credentials?.host ?? stored?.host ?? DEFAULT_HOST;
   const username = credentials?.username ?? stored?.username ?? 'admin';
+  const mode = credentials?.mode ?? stored?.mode ?? 'simulator';
   credentials = null;
   await saveSession(host, '');
-  try {
-    await writeStoredAuth({ host, username, remember: stored?.remember ?? true });
-  } catch {
-    // Nothing more we can do; the in-memory state is already cleared.
-  }
+  await writeStoredAuth({ host, username, remember: stored?.remember ?? true, mode });
 }
 
 export function signOut(): Promise<void> {
   return enqueue(async () => {
     if (credentials && session) {
       try {
-        await post(credentials.host, { cmdid: 'logout' }, session, 4000);
+        await post(
+          credentials.host,
+          { cmdid: 'logout' },
+          session,
+          4000,
+          credentials.mode ?? 'simulator'
+        );
       } catch {
-        // Best effort: the session expires on its own.
+        // Best effort
       }
     }
     await forgetPassword();
   });
 }
 
-/** Called when a saved login stops working, so the UI can return to the sign-in screen. */
 export function onAuthLost(listener: () => void): () => void {
   authLostListeners.add(listener);
   return () => {
@@ -266,7 +346,6 @@ async function reLogin(timeoutMs: number): Promise<void> {
     await saveSession(credentials.host, await login(credentials, timeoutMs));
   } catch (err) {
     if (err instanceof RouterError && err.kind === 'auth') {
-      // The saved password no longer works: forget it and ask again.
       await forgetPassword();
       authLostListeners.forEach((listener) => listener());
     }
@@ -278,10 +357,6 @@ export interface CallOptions {
   timeoutMs?: number;
 }
 
-/**
- * Sends one command, signing in first (or again) when the session is missing or expired.
- * Resolves with the full response when `reply` is "ok"; throws `RouterError` otherwise.
- */
 export function call(
   cmdid: string,
   args: Record<string, unknown> = {},
@@ -293,13 +368,14 @@ export function call(
     if (!creds) {
       throw new RouterError('no-credentials', 'Sign in to continue.');
     }
+    const mode = creds.mode ?? 'simulator';
     if (!session) {
       await reLogin(timeoutMs);
     }
-    let res = await post(creds.host, { cmdid, ...args }, session, timeoutMs);
+    let res = await post(creds.host, { cmdid, ...args }, session, timeoutMs, mode);
     if (res.reply === 'SessionOut') {
       await reLogin(timeoutMs);
-      res = await post(creds.host, { cmdid, ...args }, session, timeoutMs);
+      res = await post(creds.host, { cmdid, ...args }, session, timeoutMs, mode);
     }
     if (res.reply !== 'ok') {
       throw new RouterError(
@@ -313,7 +389,6 @@ export function call(
   });
 }
 
-/** After the admin password is changed on the router, keep the saved login in step. */
 export function replacePassword(password: string): Promise<void> {
   return enqueue(async () => {
     if (!credentials) return;
@@ -326,7 +401,6 @@ export function replacePassword(password: string): Promise<void> {
   });
 }
 
-/** After the router's own address is changed, follow it to the new one. */
 export function replaceHost(input: string): Promise<void> {
   const host = normalizeHost(input);
   return enqueue(async () => {
