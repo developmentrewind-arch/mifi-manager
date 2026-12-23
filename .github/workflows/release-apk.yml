@@ -55,11 +55,8 @@ jobs:
 
       - name: Install dependencies
         run: |
-          if [ -f package-lock.json ]; then
-            npm ci
-          else
-            npm install
-          fi
+          rm -f package-lock.json bun.lock
+          npm install --no-package-lock
 
       - name: Type-check & build web bundle
         run: |
@@ -69,7 +66,7 @@ jobs:
 
       - name: Generate Android project with Capacitor
         run: |
-          npm install --no-save @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          npm install --no-save --no-package-lock @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
           rm -rf android
           npx cap add android
           npx cap sync android
