@@ -4,6 +4,7 @@ import {
   BatteryCharging,
   BarChart3,
   LocateFixed,
+  MessageSquareText,
   QrCode,
   RefreshCw,
   Save,
@@ -11,7 +12,7 @@ import {
   Thermometer,
   Clock,
 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 
 import {
   Card,
@@ -34,6 +35,7 @@ import { formatUptime, signalQuality, toNumber } from '@/lib/format';
 import { batteryTrend, formatHoursLeft, loadHistory } from '@/lib/history';
 import { processReading } from '@/lib/monitor';
 import { DEFAULT_ADMIN_PASSWORDS, securityIssues } from '@/lib/security';
+import { getSmsUnreadCount, onSmsUnreadChange } from '@/lib/sms';
 import { useColors } from '@/theme';
 
 const SIM_SWITCH_MS = 1800;
@@ -107,6 +109,9 @@ export function HomeView({ onNavigate }: { onNavigate: (route: string) => void }
   });
   const extras = useRouterData(loadExtras);
   const { busy, run } = useAction();
+  const [unreadSms, setUnreadSms] = useState<number>(() => getSmsUnreadCount());
+
+  useEffect(() => onSmsUnreadChange(setUnreadSms), []);
 
   const status = data?.status;
   const sys = data?.sys;
@@ -281,6 +286,12 @@ export function HomeView({ onNavigate }: { onNavigate: (route: string) => void }
 
         <SectionLabel>Quick actions</SectionLabel>
         <div className="grid grid-cols-3 gap-2">
+          <ActionTile
+            icon={<MessageSquareText className="h-5.5 w-5.5" />}
+            label="SIM & Pesan"
+            badge={unreadSms > 0 ? `${unreadSms} baru` : undefined}
+            onPress={() => onNavigate('/sms')}
+          />
           <ActionTile
             icon={<Activity className="h-5.5 w-5.5" />}
             label="M6 Studio"

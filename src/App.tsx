@@ -1,8 +1,9 @@
-import { Activity, Home, Settings, Smartphone } from 'lucide-react';
+import { Activity, Home, MessageSquareText, Settings, Smartphone } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { ToastProvider } from '@/components/toast';
 import { AuthProvider, useAuth } from '@/context/auth';
+import { getSmsUnreadCount, onSmsUnreadChange } from '@/lib/sms';
 import { useColors } from '@/theme';
 import { DeviceDetailView } from '@/views/DeviceDetailView';
 import { DevicesView } from '@/views/DevicesView';
@@ -28,11 +29,18 @@ import {
 } from '@/views/SettingsSystemViews';
 import { SettingsView } from '@/views/SettingsView';
 import { SignalFinderView } from '@/views/SignalFinderView';
+import { SimInboxView } from '@/views/SimInboxView';
 
-type TabRoute = '/' | '/devices' | '/studio' | '/settings';
+type TabRoute = '/' | '/devices' | '/sms' | '/studio' | '/settings';
 
 function isTabRoute(route: string): route is TabRoute {
-  return route === '/' || route === '/devices' || route === '/studio' || route === '/settings';
+  return (
+    route === '/' ||
+    route === '/devices' ||
+    route === '/sms' ||
+    route === '/studio' ||
+    route === '/settings'
+  );
 }
 
 function AppShell() {
@@ -40,8 +48,11 @@ function AppShell() {
   const { status, host } = useAuth();
   const [history, setHistory] = useState<string[]>(['/']);
   const [deviceParams, setDeviceParams] = useState<{ mac: string; online: boolean } | null>(null);
+  const [unreadSms, setUnreadSms] = useState<number>(() => getSmsUnreadCount());
 
   const route = history[history.length - 1] ?? '/';
+
+  useEffect(() => onSmsUnreadChange(setUnreadSms), []);
 
   useEffect(() => {
     document.body.style.backgroundColor = c.bg;
@@ -142,6 +153,7 @@ function AppShell() {
             }}
           />
         )}
+        {route === '/sms' && <SimInboxView onNavigate={navigate} />}
         {route === '/studio' && <ModemStudioView onNavigate={navigate} />}
         {route === '/settings' && <SettingsView onNavigate={navigate} />}
 
@@ -174,26 +186,38 @@ function AppShell() {
         className="fixed bottom-0 left-0 right-0 z-30 border-t backdrop-blur-md"
         style={{ backgroundColor: `${c.card}F2`, borderColor: c.border }}
       >
-        <div className="mx-auto grid h-16 max-w-2xl grid-cols-4">
+        <div className="mx-auto grid h-16 max-w-2xl grid-cols-5">
           {(
             [
               { route: '/', label: 'Home', icon: Home },
               { route: '/devices', label: 'Devices', icon: Smartphone },
+              { route: '/sms', label: 'SIM', icon: MessageSquareText },
               { route: '/studio', label: 'M6 Studio', icon: Activity },
               { route: '/settings', label: 'Settings', icon: Settings },
             ] as const
           ).map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.route;
+            const showBadge = tab.route === '/sms' && unreadSms > 0;
             return (
               <button
                 key={tab.route}
                 type="button"
                 onClick={() => navigate(tab.route)}
-                className="flex cursor-pointer flex-col items-center justify-center gap-1 transition-colors"
+                className="relative flex cursor-pointer flex-col items-center justify-center gap-1 transition-colors"
                 style={{ color: active ? c.accent : c.faint }}
               >
-                <Icon className="h-5 w-5" strokeWidth={active ? 2.4 : 1.9} />
+                <div className="relative">
+                  <Icon className="h-5 w-5" strokeWidth={active ? 2.4 : 1.9} />
+                  {showBadge ? (
+                    <span
+                      className="absolute -right-2 -top-1.5 flex min-w-[16px] items-center justify-center rounded-full px-1 text-[9px] font-bold leading-4 text-white"
+                      style={{ backgroundColor: c.danger }}
+                    >
+                      {unreadSms > 9 ? '9+' : unreadSms}
+                    </span>
+                  ) : null}
+                </div>
                 <span className="text-[11px] font-semibold">{tab.label}</span>
               </button>
             );

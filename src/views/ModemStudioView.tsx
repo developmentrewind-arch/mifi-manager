@@ -55,6 +55,8 @@ const CONSOLE_COMMANDS = [
   'getwifiinfo',
   'getdhcpinfo',
   'getcondetect',
+  'getsmslist',
+  'getsms',
 ] as const;
 
 type StudioSubTab = 'diagnostics' | 'auto-apn' | 'console';

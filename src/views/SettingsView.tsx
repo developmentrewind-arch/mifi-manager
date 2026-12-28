@@ -7,6 +7,7 @@ import {
   KeyRound,
   LocateFixed,
   LogOut,
+  MessageSquareText,
   Network,
   QrCode,
   RefreshCw,
@@ -120,6 +121,12 @@ export function SettingsView({ onNavigate }: { onNavigate: (route: string) => vo
 
       <SectionLabel>Mobile data</SectionLabel>
       <ListCard>
+        <NavRow
+          icon={<MessageSquareText className="h-4.5 w-4.5" />}
+          title="SIM & Pesan Masuk"
+          detail="Baca kartu SIM otomatis & buka SMS masuk router"
+          onPress={() => onNavigate('/sms')}
+        />
         <NavRow
           icon={<Signal className="h-4.5 w-4.5" />}
           title="Mobile network"
