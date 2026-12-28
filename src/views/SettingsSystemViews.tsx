@@ -64,6 +64,7 @@ import {
   SECTION_LABELS,
 } from '@/lib/backup';
 import { currentHost, replacePassword, RouterError } from '@/lib/client';
+import { copyText } from '@/lib/clipboard';
 import { errorMessage, formatDateTime, formatUptime, toNumber } from '@/lib/format';
 import {
   notificationPermission,
@@ -94,8 +95,10 @@ export function DeviceInfoView({ onBack }: { onBack: () => void }) {
   const copy = (label: string, value: string | undefined) =>
     value
       ? () => {
-          void navigator.clipboard.writeText(value);
-          toast.success(`${label} copied`);
+          void copyText(value).then((ok) => {
+            if (ok) toast.success(`${label} copied`);
+            else toast.error(`Could not copy ${label}`);
+          });
         }
       : undefined;
 
@@ -466,8 +469,9 @@ export function BackupView({ onBack }: { onBack: () => void }) {
 
   async function share(backup: Backup) {
     const text = exportText(backup);
-    await navigator.clipboard.writeText(text);
-    toast.success('Backup JSON copied to clipboard');
+    const ok = await copyText(text);
+    if (ok) toast.success('Backup JSON copied to clipboard');
+    else toast.error('Could not copy backup JSON');
   }
 
   function remove(backup: Backup) {

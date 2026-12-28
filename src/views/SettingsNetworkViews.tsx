@@ -23,6 +23,7 @@ import { useRouterData } from '@/hooks/useRouterData';
 import { api } from '@/lib/api';
 import { analyzeApnHealth, applyRecommendedApn } from '@/lib/auto-apn';
 import { replaceHost } from '@/lib/client';
+import { copyText } from '@/lib/clipboard';
 import {
   APN_AUTH_OPTIONS,
   compareIp,
@@ -199,8 +200,9 @@ export function WifiShareView({ onBack }: { onBack: () => void }) {
 
   async function copyPassword() {
     if (!wifi || open) return;
-    await navigator.clipboard.writeText(wifi.wifipass);
-    toast.success('Wi-Fi password copied');
+    const ok = await copyText(wifi.wifipass);
+    if (ok) toast.success('Wi-Fi password copied');
+    else toast.error('Could not copy Wi-Fi password');
   }
 
   async function shareAsText() {
@@ -217,8 +219,9 @@ export function WifiShareView({ onBack }: { onBack: () => void }) {
         // Fallback to clipboard
       }
     }
-    await navigator.clipboard.writeText(text);
-    toast.success('Wi-Fi details copied to clipboard');
+    const ok = await copyText(text);
+    if (ok) toast.success('Wi-Fi details copied to clipboard');
+    else toast.error('Could not copy Wi-Fi details');
   }
 
   return (

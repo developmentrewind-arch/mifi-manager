@@ -71,8 +71,10 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: Enable cleartext HTTP & Wi-Fi permissions in AndroidManifest
+      - name: Enable cleartext HTTP, Wi-Fi & SMS permissions + native SMS plugin
         run: |
+          cp android-native/DeviceSmsPlugin.java android/app/src/main/java/com/mifimanager/m6studio/DeviceSmsPlugin.java
+          cp android-native/MainActivity.java android/app/src/main/java/com/mifimanager/m6studio/MainActivity.java
           node -e '
             const fs = require("fs");
             const file = "android/app/src/main/AndroidManifest.xml";
@@ -82,11 +84,15 @@ jobs:
             }
             for (const perm of [
               "android.permission.ACCESS_NETWORK_STATE",
-              "android.permission.ACCESS_WIFI_STATE"
+              "android.permission.ACCESS_WIFI_STATE",
+              "android.permission.READ_SMS"
             ]) {
               if (!xml.includes(perm)) {
                 xml = xml.replace("</manifest>", `    <uses-permission android:name="${perm}" />\n</manifest>`);
               }
+            }
+            if (!xml.includes("android.hardware.telephony")) {
+              xml = xml.replace("</manifest>", `    <uses-feature android:name="android.hardware.telephony" android:required="false" />\n</manifest>`);
             }
             fs.writeFileSync(file, xml);
           '

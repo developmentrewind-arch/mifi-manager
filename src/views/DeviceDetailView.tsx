@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useToast } from '@/components/toast';
 import { Button, Card, Field, Notice, Row, Screen, ToggleRow } from '@/components/ui';
 import { confirm } from '@/hooks/useAction';
+import { copyText } from '@/lib/clipboard';
 import {
   forgetDevice,
   type KnownDevice,
@@ -83,8 +84,9 @@ export function DeviceDetailView({
   }
 
   async function copy(label: string, value: string) {
-    await navigator.clipboard.writeText(value);
-    toast.success(`${label} copied`);
+    const ok = await copyText(value);
+    if (ok) toast.success(`${label} copied`);
+    else toast.error(`Could not copy ${label}`);
   }
 
   const now = Date.now();

@@ -1,10 +1,12 @@
-import { Wifi } from 'lucide-react';
+import { MessageSquareText, Wifi } from 'lucide-react';
 import { useState } from 'react';
 
 import { Button, Card, Field, Notice, ToggleRow } from '@/components/ui';
 import { useAuth } from '@/context/auth';
 import { normalizeHost, RouterError } from '@/lib/client';
+import { isDeviceSmsAvailable } from '@/lib/device-sms';
 import { useColors } from '@/theme';
+import { SimInboxView } from '@/views/SimInboxView';
 
 export function LoginView() {
   const c = useColors();
@@ -15,10 +17,24 @@ export function LoginView() {
   const [password, setPassword] = useState('');
   const [remember, setRemember] = useState(auth.remember);
   const [showAddress, setShowAddress] = useState(false);
+  const [showDeviceSms, setShowDeviceSms] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const canSubmit = username.trim().length > 0 && password.length > 0;
+  const nativeSmsReady = isDeviceSmsAvailable();
+
+  if (showDeviceSms) {
+    return (
+      <div className="min-h-screen" style={{ backgroundColor: c.bg, color: c.text }}>
+        <SimInboxView
+          standaloneDeviceOnly
+          onBack={() => setShowDeviceSms(false)}
+          onNavigate={() => setShowDeviceSms(false)}
+        />
+      </div>
+    );
+  }
 
   async function submit() {
     if (!canSubmit || busy) return;
@@ -112,6 +128,15 @@ export function LoginView() {
             disabled={!canSubmit}
           />
         </Card>
+
+        {nativeSmsReady ? (
+          <Button
+            title="Baca SIM & SMS HP (Android)"
+            variant="secondary"
+            icon={<MessageSquareText className="h-4.5 w-4.5" />}
+            onPress={() => setShowDeviceSms(true)}
+          />
+        ) : null}
 
         <div className="flex flex-col items-center gap-2.5 text-center">
           {!showAddress ? (

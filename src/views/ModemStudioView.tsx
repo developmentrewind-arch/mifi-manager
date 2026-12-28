@@ -41,6 +41,7 @@ import {
   getApiTrace,
   onApiTrace,
 } from '@/lib/client';
+import { copyText } from '@/lib/clipboard';
 import { type ModemDiagnosticReport, runModemDiagnostics } from '@/lib/diagnostics';
 import { APN_AUTH_OPTIONS, errorMessage, signalQuality } from '@/lib/format';
 import { useColors } from '@/theme';
@@ -159,8 +160,9 @@ export function ModemStudioView({
 
   async function copyReportJson() {
     if (!report) return;
-    await navigator.clipboard.writeText(JSON.stringify(report, null, 2));
-    toast.success('Diagnostic JSON copied');
+    const ok = await copyText(JSON.stringify(report, null, 2));
+    if (ok) toast.success('Diagnostic JSON copied');
+    else toast.error('Could not copy diagnostic JSON');
   }
 
   const matchedProfiles = useMemo(() => {

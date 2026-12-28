@@ -243,25 +243,37 @@ export function buildSimSnapshot(
 export function decodeSmsContent(raw: string): string {
   const value = raw.trim();
   if (!value) return '';
+  // Never misinterpret normal numeric codes/dates (e.g. "12345678", "20261227") as UCS-2 hex,
+  // while still decoding genuine 00xx-prefixed ASCII UCS-2 (e.g. "004800690021" -> "Hi!").
+  const looksLikeAsciiUcs2 = /^(?:00[0-7][0-9A-Fa-f])+$/.test(value);
+  if (/^\d+$/.test(value) && !looksLikeAsciiUcs2) return raw;
   if (value.length >= 8 && value.length % 4 === 0 && /^[0-9A-Fa-f]+$/.test(value)) {
-    try {
-      const units: number[] = [];
-      for (let i = 0; i < value.length; i += 4) {
-        units.push(parseInt(value.slice(i, i + 4), 16));
+    const units: number[] = [];
+    for (let i = 0; i < value.length; i += 4) {
+      const code = parseInt(value.slice(i, i + 4), 16);
+      // Reject lone surrogates, replacement char, and disallowed control codes.
+      const isControl = code < 32 && code !== 9 && code !== 10 && code !== 13;
+      const isSurrogate = code >= 0xd800 && code <= 0xdfff;
+      if (isControl || isSurrogate || code === 0xfffd || code === 0xffff) {
+        return raw;
       }
-      const decoded = String.fromCharCode(...units).replace(/\u0000/g, '').trim();
-      const printableRatio =
-        decoded.length > 0
-          ? [...decoded].filter((ch) => {
-              const code = ch.charCodeAt(0);
-              return code === 10 || code === 13 || code === 9 || (code >= 32 && code !== 65533);
-            }).length / decoded.length
-          : 0;
-      if (decoded.length > 0 && printableRatio >= 0.85) {
-        return decoded;
-      }
-    } catch {
-      // Fall through to plain text.
+      units.push(code);
+    }
+    const isLatin = (c: number) => c === 9 || c === 10 || c === 13 || (c >= 0x20 && c <= 0x00ff);
+    const isArabic = (c: number) => isLatin(c) || (c >= 0x0600 && c <= 0x06ff);
+    const isCyrillic = (c: number) => isLatin(c) || (c >= 0x0400 && c <= 0x04ff);
+    const isCjk = (c: number) =>
+      isLatin(c) || (c >= 0x3000 && c <= 0x303f) || (c >= 0x4e00 && c <= 0x9fff) || (c >= 0xff00 && c <= 0xffef);
+
+    const coherent =
+      units.every(isLatin) ||
+      units.filter(isArabic).length / units.length >= 0.9 ||
+      units.filter(isCyrillic).length / units.length >= 0.9 ||
+      units.filter(isCjk).length / units.length >= 0.9;
+
+    if (coherent) {
+      const decoded = String.fromCharCode(...units).trim();
+      if (decoded.length > 0) return decoded;
     }
   }
   return raw;
