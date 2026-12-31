@@ -1,4 +1,4 @@
-import { MessageSquareText, Wifi } from 'lucide-react';
+import { MessageSquareText, Router, Wifi } from 'lucide-react';
 import { useState } from 'react';
 
 import { Button, Card, Field, Notice, ToggleRow } from '@/components/ui';
@@ -6,6 +6,7 @@ import { useAuth } from '@/context/auth';
 import { normalizeHost, RouterError } from '@/lib/client';
 import { isDeviceSmsAvailable } from '@/lib/device-sms';
 import { useColors } from '@/theme';
+import { HuaweiPanelView } from '@/views/HuaweiPanelView';
 import { SimInboxView } from '@/views/SimInboxView';
 
 export function LoginView() {
@@ -18,6 +19,7 @@ export function LoginView() {
   const [remember, setRemember] = useState(auth.remember);
   const [showAddress, setShowAddress] = useState(false);
   const [showDeviceSms, setShowDeviceSms] = useState(false);
+  const [showHuawei, setShowHuawei] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -32,6 +34,14 @@ export function LoginView() {
           onBack={() => setShowDeviceSms(false)}
           onNavigate={() => setShowDeviceSms(false)}
         />
+      </div>
+    );
+  }
+
+  if (showHuawei) {
+    return (
+      <div className="min-h-screen" style={{ backgroundColor: c.bg, color: c.text }}>
+        <HuaweiPanelView onBack={() => setShowHuawei(false)} />
       </div>
     );
   }
@@ -129,14 +139,22 @@ export function LoginView() {
           />
         </Card>
 
-        {nativeSmsReady ? (
+        <div className="flex flex-col gap-2.5">
           <Button
-            title="Baca SIM & SMS HP (Android)"
+            title="Huawei E5586 / HiLink (192.168.8.1)"
             variant="secondary"
-            icon={<MessageSquareText className="h-4.5 w-4.5" />}
-            onPress={() => setShowDeviceSms(true)}
+            icon={<Router className="h-4.5 w-4.5" />}
+            onPress={() => setShowHuawei(true)}
           />
-        ) : null}
+          {nativeSmsReady ? (
+            <Button
+              title="Baca SIM & SMS HP (Android)"
+              variant="secondary"
+              icon={<MessageSquareText className="h-4.5 w-4.5" />}
+              onPress={() => setShowDeviceSms(true)}
+            />
+          ) : null}
+        </div>
 
         <div className="flex flex-col items-center gap-2.5 text-center">
           {!showAddress ? (

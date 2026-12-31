@@ -75,6 +75,7 @@ import {
   type SmsProbeEntry,
 } from '@/lib/sms';
 import { useColors } from '@/theme';
+import { HuaweiPanelView } from '@/views/HuaweiPanelView';
 
 const POLL_OPTIONS = [
   { value: '15', label: '15 dtk' },
@@ -162,6 +163,7 @@ export function SimInboxView({
   const [lastRouterSync, setLastRouterSync] = useState<number | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [showRaw, setShowRaw] = useState(false);
+  const [showHuawei, setShowHuawei] = useState(false);
 
   // Draft fields for custom router SMS command configuration
   const [draftListCmd, setDraftListCmd] = useState('');
@@ -511,6 +513,10 @@ export function SimInboxView({
     [routerMessages]
   );
 
+  if (showHuawei) {
+    return <HuaweiPanelView onBack={() => setShowHuawei(false)} />;
+  }
+
   return (
     <Screen
       title="SIM & Pesan"
@@ -824,6 +830,25 @@ export function SimInboxView({
       {/* ======================================================= */}
       {!standaloneDeviceOnly && source === 'router' ? (
         <>
+          <Card className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[13.5px] font-semibold" style={{ color: c.text }}>
+                Menggunakan Huawei E5586?
+              </div>
+              <div className="text-xs" style={{ color: c.sub }}>
+                Buka panel HiLink (192.168.8.1) untuk status SIM, SIM Lock &amp; SMS.
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowHuawei(true)}
+              className="shrink-0 cursor-pointer rounded-xl px-3 py-2 text-xs font-semibold transition-opacity hover:opacity-90"
+              style={{ backgroundColor: c.accentSoft, color: c.accent }}
+            >
+              Buka
+            </button>
+          </Card>
+
           <LoadGate
             loading={simQuery.loading}
             error={simQuery.error}
